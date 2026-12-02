@@ -16,4 +16,9 @@ public interface ChatMessageMapper extends BaseMapper<ChatMessage> {
     List<ChatMessage> before(@Param("conversationId") Long conversationId,
                              @Param("beforeId") Long beforeId, @Param("limit") int limit);
 
+    @Select("SELECT MAX(id) FROM chat_messages WHERE conversation_id = #{conversationId} "
+            + "AND id <= #{messageId} AND sender_id <> #{userId}")
+    Long maxIncomingIdAtOrBefore(@Param("conversationId") Long conversationId,
+                                  @Param("messageId") Long messageId,
+                                  @Param("userId") Long userId);
 }

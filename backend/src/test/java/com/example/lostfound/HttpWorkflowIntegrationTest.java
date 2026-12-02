@@ -245,6 +245,112 @@ class HttpWorkflowIntegrationTest {
         assertConversationUnread(applicant, chat, 0);
     }
 
+    @Test
+    void readReceiptUsesLastIncomingMessageAndIgnoresOwnOrOldIds() {
+        User owner = user("authorized", "user");
+        User applicant = user("authorized", "user");
+        long itemId = json(owner, POST, "/items", itemBody("found", "已读边界测试物品", List.of()), 200)
+                .path("item").path("id").asLong();
+        long application = json(applicant, POST, "/applications",
+                Map.of("itemId", itemId, "content", "申请沟通"), 200)
+                .path("application").path("id").asLong();
+        long chat = json(owner, POST, "/applications/" + application + "/handle",
+                Map.of("action", "accept"), 200).path("conversationId").asLong();
+        String messagesPath = "/conversations/" + chat + "/messages";
+
+        long incoming = json(owner, POST, messagesPath, Map.of("content", "第一条对方消息"), 200)
+                .path("message").path("id").asLong();
+        long own = json(applicant, POST, messagesPath, Map.of("content", "自己的最新消息"), 200)
+                .path("message").path("id").asLong();
+        long laterIncoming = json(owner, POST, messagesPath, Map.of("content", "尚未显示的对方消息"), 200)
+                .path("message").path("id").asLong();
+
+        json(applicant, POST, "/conversations/" + chat + "/read", Map.of("messageId", own), 200);
+        assertThat(jdbc.queryForObject("SELECT applicant_read_id FROM conversations WHERE id = ?",
+                Long.class, chat)).isEqualTo(incoming);
+        assertConversationUnread(applicant, chat, 1);
+
+        json(applicant, POST, "/conversations/" + chat + "/read", Map.of("messageId", incoming), 200);
+        assertThat(jdbc.queryForObject("SELECT applicant_read_id FROM conversations WHERE id = ?",
+                Long.class, chat)).isEqualTo(incoming);
+        assertConversationUnread(applicant, chat, 1);
+
+        json(applicant, POST, "/conversations/" + chat + "/read", Map.of("messageId", laterIncoming), 200);
+        assertThat(jdbc.queryForObject("SELECT applicant_read_id FROM conversations WHERE id = ?",
+                Long.class, chat)).isEqualTo(laterIncoming);
+        assertConversationUnread(applicant, chat, 0);
+    }
+
+    @Test
+    void readReceiptWithoutAnEarlierIncomingMessageIsSuccessfulNoOp() {
+        User owner = user("authorized", "user");
+        User applicant = user("authorized", "user");
+        long itemId = json(owner, POST, "/items", itemBody("lost", "无对方消息测试物品", List.of()), 200)
+                .path("item").path("id").asLong();
+        long application = json(applicant, POST, "/applications",
+                Map.of("itemId", itemId, "content", "提供线索"), 200)
+                .path("application").path("id").asLong();
+        long chat = json(owner, POST, "/applications/" + application + "/handle",
+                Map.of("action", "accept"), 200).path("conversationId").asLong();
+        long own = json(applicant, POST, "/conversations/" + chat + "/messages",
+                Map.of("content", "我先发送，没有对方消息"), 200).path("message").path("id").asLong();
+
+        json(applicant, POST, "/conversations/" + chat + "/read", Map.of("messageId", own), 200);
+
+        assertThat(jdbc.queryForObject("SELECT applicant_read_id FROM conversations WHERE id = ?",
+                Long.class, chat)).isZero();
+        assertConversationUnread(applicant, chat, 0);
+    }
+
+    @Test
+    void readAllHonorsMaxIdAndRejectsInvalidCutoffs() {
+        User user = user("authorized", "user");
+        long first = notification(user, "第一条通知");
+        long second = notification(user, "第二条通知");
+
+        json(user, POST, "/messages/read-all", Map.of("maxId", first), 200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE id = ? AND is_read = TRUE",
+                Integer.class, first)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE id = ? AND is_read = TRUE",
+                Integer.class, second)).isZero();
+        assertThat(json(user, GET, "/messages/count", null, 200)
+                .path("notificationCount").asLong()).isEqualTo(1);
+
+        long third = notification(user, "请求截止后新增通知");
+        assertThat(json(user, GET, "/messages/count", null, 200)
+                .path("notificationCount").asLong()).isEqualTo(2);
+        json(user, POST, "/messages/read-all", Map.of("maxId", third), 200);
+        assertThat(json(user, GET, "/messages/count", null, 200)
+                .path("notificationCount").asLong()).isZero();
+
+        for (Object invalid : List.of(Map.of(), Map.of("maxId", 0), Map.of("maxId", -1),
+                Map.of("maxId", 1.5), Map.of("maxId", "abc"),
+                Map.of("maxId", java.math.BigInteger.ONE.shiftLeft(64)))) {
+            json(user, POST, "/messages/read-all", invalid, 400);
+        }
+        json(user, POST, "/messages/read-all", null, 400);
+    }
+
+    @Test
+    void publicCommentPathIsExactAndUnknownApiReturnsJson404() {
+        json(null, GET, "/comments/item/1/extra", null, 401);
+        json(null, GET, "/comments/item/not-a-number", null, 401);
+
+        User user = user("authorized", "user");
+        json(user, GET, "/comments/item/1/extra", null, 404);
+        JsonNode missing = json(user, GET, "/does-not-exist", null, 404);
+        assertThat(missing.path("success").asBoolean()).isFalse();
+        assertThat(missing.path("message").asString()).isNotBlank();
+    }
+
+    private long notification(User receiver, String title) {
+        jdbc.update("INSERT INTO messages (receiver_id, type, title, content, is_read, created_at) "
+                        + "VALUES (?, 'system_notice', ?, ?, FALSE, NOW())",
+                receiver.getId(), title, title);
+        return jdbc.queryForObject("SELECT MAX(id) FROM messages WHERE receiver_id = ?",
+                Long.class, receiver.getId());
+    }
+
     private void assertConversationUnread(User participant, long chat, long expected) {
         JsonNode conversations = json(participant, GET, "/conversations", null, 200).path("conversations");
         assertThat(conversations.size()).isEqualTo(1);

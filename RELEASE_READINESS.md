@@ -4,7 +4,9 @@
 
 ## 最新构建证据
 
-- 2026-12-02 最新（演示图片）：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 211 + Failsafe 6 = 217 项，0 失败／错误／跳过；JAR 34,285,577 字节，SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。新增 4 项 dev 演示图片 Testcontainers 回归（含全新库自动启动顺序），生产启动测试增加“无 demo 图片 Bean/行/文件”断言。自动启动回归在补 `DataInitializer @Order(0)` 前失败、修复后通过。
+- 2026-12-02 最新（业务可靠性修复）：`node --test tests/*.test.mjs` 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败／错误／跳过；JAR 34,286,770 字节，SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。针对性测试修复前实际复现 14 项失败（HTTP 4、Workflow 5、MessageServiceOrder 1、前端 4）；隔离真实 HTTP 冒烟 33 步通过。
+- 2026-12-02 本轮修复：reopen 关闭 accepted 并通知；handle 防御性关闭其它 accepted/旧会话；已读游标夹取到最后一条对方消息；read-all 必填 maxId 且只标 `id<=maxId`；通知分页 `created_at DESC,id DESC`；评论公开路径精确匹配、未知路径 404；category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 逐条关闭并通知。规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending；新评论不发通知。
+- 2026-12-02 同日早前（演示图片）：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 211 + Failsafe 6 = 217 项，0 失败／错误／跳过；当时 JAR 34,285,577 字节，SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。新增 4 项 dev 演示图片 Testcontainers 回归（含全新库自动启动顺序），生产启动测试增加“无 demo 图片 Bean/行/文件”断言。自动启动回归在补 `DataInitializer @Order(0)` 前失败、修复后通过。
 - 2026-12-02 dev 演示图片：种子/续期后为 7 条初始演示帖各补 1 张受控公开图片；资源 `backend/src/main/resources/demo-media/`，落盘 `MEDIA_UPLOAD_DIR/demo/`，按 storage_key 复用，已有合法 images 跳过，U盘／篮球／用户物品不做图片关联，`prod` 无该逻辑。本机 `example_db` 资产 ID 10–16，列表/详情/images 与内容接口 200；重启资产 ID/文件时间不变。图片由 ImageGen 生成并去水印/元数据，来源见 `demo-media/SOURCES.md`。真实设备渲染与生产图片卷仍未验收。
 - 2026-12-02 同日早前（P1 修正后）：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 207 + Failsafe 6 = 213 项，0 失败／错误／跳过；当时 JAR 33,530,399 字节，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。dev 演示数据刷新共 5 项 Testcontainers 回归实际执行。
 - 2026-12-02 dev 演示刷新：启动时发现页无有效物品，只续期 7 条初始演示帖；按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active／expired 时才更新，`expire_at=now+7d`、`created_at` 平移到近期。已删除／已解决／处理中的种子、用户新建的同名异文物品及完整文本重复行均跳过；已有任何有效物品时整体跳过，重复启动幂等，`prod` 无该逻辑。隔离 MySQL 真实 HTTP 冒烟 41 步通过（登录、列表、发布、申请、批准、双方私信／已读、重新开放、结案）。
@@ -27,13 +29,13 @@
 | --- | --- |
 | 凭据止血、无弱默认／生产 fallback、漏配置拒启动 | 生产必填项、空白／未解析值、混合模式在连接池／迁移前拒绝，21 项提前校验与 6 项实际 JAR 测试通过。源码扫描无命中不能证明旧凭据已撤销；轮换／撤销来自用户此前确认，Git 历史重写与历史数据清理未执行。 |
 | dev／prod 分离、开发才有 mock 和演示数据、Flyway／HTTPS 配置 | `RuntimeProfileValidator`、`ProductionConfigValidator` 和生产启动集成测试通过；全新库执行 V1–V4，无演示账号／帖子，拒绝 mock。dev 启动在发现页为空时只续期 7 条初始演示帖：按发布者 + 类型 + 标题 + 描述 + 地点完整文本唯一命中且原状态为 active／expired 才更新；已删除／已解决／处理中、同名异文用户物品和重复文本行均跳过，已有有效物品整体跳过；`prod` 无该逻辑。真实生产 HTTPS 与微信合法域名仍待配置和现场验收。 |
-| active → processing → resolved，重新开放、发现过滤、详情只读 | `WorkflowIntegrationTest`、`HttpWorkflowIntegrationTest` 及真实页面代码联动覆盖寻物／招领、批准后隐藏、禁止新申请、关闭会话、重新开放产生新会话与结案只读。实际双账号真机待验收。 |
+| active → processing → resolved，重新开放、发现过滤、详情只读 | `WorkflowIntegrationTest`、`HttpWorkflowIntegrationTest` 及真实页面代码联动覆盖寻物／招领、批准后隐藏、禁止新申请、关闭会话、重新开放产生新会话与结案只读。重新开放会把 accepted 申请 closed 并通知申请人；批准时防御性关闭其它 accepted/旧会话。实际双账号真机待验收。 |
 | 移除电话联系、停止精确坐标写入／返回，旧字段不自动删除 | 实际 HTTP 与隐私测试验证拒绝旧字段和任意图片 URL，历史公开文字脱敏；旧列保留，不声称历史内容已彻底清理或既有缓存已撤回。 |
-| 申请仅提交 itemId／content、自动类型、原子批准与唯一会话 | 请求校验、JWT 权限、唯一约束、行锁、并发批准、关闭其他申请在真实 MySQL／HTTP 中通过。 |
-| 会话参与者授权、纯文本、系统通知保留、已读／汇总 | 私信读写权限、双方发信、分页补齐、未读及通知汇总、只在显式回执推进游标、结案后历史可读不能发信均有回归。手机上的通知与聊天交互仍待检查。 |
+| 申请仅提交 itemId／content、自动类型、原子批准与唯一会话 | 请求校验、JWT 权限、唯一约束、行锁、并发批准、关闭其他申请在真实 MySQL／HTTP 中通过。本期规则：同一用户同物品同类型只保留一条申请，被拒或重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理。 |
+| 会话参与者授权、纯文本、系统通知保留、已读／汇总 | 私信读写权限、双方发信、分页补齐、未读及通知汇总、显式回执、结案后历史可读不能发信均有回归。已读游标只推进到回执前最后一条对方消息，无对方消息时成功 no-op；`read-all` 只标 `id<=maxId`，分页按 `created_at DESC,id DESC`。手机上的通知与聊天交互仍待检查。 |
 | 受控图片资产、校园卡私有访问、大小／像素限制 | 上传／读取、用途／归属、校园卡本人与管理员授权、旧 URL 隔离及新旧元数据清理有自动验证。dev 启动为 7 条演示帖补 1 张受控公开演示图（ImageGen 生成、去水印/元数据、storage_key 复用、已有合法图片跳过），prod 无该逻辑。本机原 8 图已逐一校验复制到构建目录外；原件保留，新上传确实写入新目录。生产持久化卷和备份未验收。 |
 | AI 仅本人上传的物品图、认证、每日最多 5 次、固定接收方与安全错误 | `AiHttpIntegrationTest` 8 项及单元测试验证上传／权限／并发限额／错误契约，上游模拟。当前原获准饮料瓶资产的单次真实智谱请求已返回 HTTP 200，5736 ms，字段有效，结果含饮料／瓶子、分类生活用品；没有重传、重试或发布。只证明本机真实 API 一次成功，实际小程序确认／回填与手机网络仍待验收，旧 429 原因未知。 |
-| 申请弹层／管理、会话列表与聊天、编辑和异常状态修复 | 185 项前端回归与页面代码调用真实隔离 HTTP 覆盖业务处理；部分 PC 页面此前实际打开。当前版本完整真机渲染／网络／交互未验收，开发者工具仍出现基础库诊断。 |
+| 申请弹层／管理、会话列表与聊天、编辑和异常状态修复 | 188 项前端回归与页面代码调用真实隔离 HTTP 覆盖业务处理；部分 PC 页面此前实际打开。当前版本完整真机渲染／网络／交互未验收，开发者工具仍出现基础库诊断。 |
 | 实际小程序包、README／API／部署／开发日志、过期文档 | 当前开发配置的实际新报告已核验：60 文件／231526 字节，无未知／缺失／重复／大小不一致。文档同步，CloudBase／MongoDB 旧方案已归档。正式 API 基址或源码变化后须重验，开发报告不证明生产配置、最终上传字节或逐内容一致。 |
 | MySQL Testcontainers、mvn verify、密钥扫描、迁移校验 CI | 本机及独立源码副本验证通过，工作流已包含相应步骤和禁止跳过的检查；远端 GitHub CI 尚无当前源码运行证据，未在本轮提交／推送。 |
 

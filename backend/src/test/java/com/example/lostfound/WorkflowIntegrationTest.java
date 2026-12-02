@@ -592,19 +592,174 @@ class WorkflowIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         long id = new tools.jackson.databind.json.JsonMapper().readTree(application)
                 .path("application").path("id").asLong();
-        mvc.perform(post("/api/applications/" + id + "/handle").header("Authorization", bearer(publisher))
-                .contentType("application/json").content("{\"action\":\"accept\"}"))
-                .andExpect(status().isOk());
+        String handled = mvc.perform(post("/api/applications/" + id + "/handle")
+                        .header("Authorization", bearer(publisher))
+                        .contentType("application/json").content("{\"action\":\"accept\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long oldConversation = new tools.jackson.databind.json.JsonMapper().readTree(handled)
+                .path("conversationId").asLong();
         mvc.perform(post("/api/items/" + item.getId() + "/reopen")
                 .header("Authorization", bearer(another))).andExpect(status().isForbidden());
         mvc.perform(post("/api/items/" + item.getId() + "/reopen")
                 .header("Authorization", bearer(publisher))).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("SELECT status FROM conversations WHERE application_id = ?",
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
                 String.class, id)).isEqualTo("closed");
-        mvc.perform(post("/api/applications").header("Authorization", bearer(another))
+        assertThat(jdbc.queryForObject("SELECT status FROM conversations WHERE id = ?",
+                String.class, oldConversation)).isEqualTo("closed");
+        assertThat(jdbc.queryForObject("SELECT status FROM items WHERE id = ?",
+                String.class, item.getId())).isEqualTo("active");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE receiver_id = ? "
+                        + "AND type = 'system_notice' AND title = '申请已关闭' AND content LIKE ?",
+                Integer.class, applicant.getId(), "%" + item.getTitle() + "%")).isGreaterThan(0);
+
+        // 本期规则：同一申请人对同一物品仍只有一条申请，重新开放后也不能再次申请。
+        mvc.perform(post("/api/applications").header("Authorization", bearer(applicant))
                 .contentType("application/json")
-                .content("{\"itemId\":" + item.getId() + ",\"content\":\"新线索\"}"))
-                .andExpect(status().isOk());
+                .content("{\"itemId\":" + item.getId() + ",\"content\":\"重新开放后再申请\"}"))
+                .andExpect(status().isBadRequest());
+
+        String secondApplication = mvc.perform(post("/api/applications").header("Authorization", bearer(another))
+                        .contentType("application/json")
+                        .content("{\"itemId\":" + item.getId() + ",\"content\":\"新线索\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long secondId = new tools.jackson.databind.json.JsonMapper().readTree(secondApplication)
+                .path("application").path("id").asLong();
+        String secondHandled = mvc.perform(post("/api/applications/" + secondId + "/handle")
+                        .header("Authorization", bearer(publisher))
+                        .contentType("application/json").content("{\"action\":\"accept\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long newConversation = new tools.jackson.databind.json.JsonMapper().readTree(secondHandled)
+                .path("conversationId").asLong();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM applications "
+                        + "WHERE item_id = ? AND status = 'accepted'", Integer.class, item.getId()))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
+                String.class, secondId)).isEqualTo("accepted");
+        assertThat(jdbc.queryForObject("SELECT status FROM conversations WHERE id = ?",
+                String.class, newConversation)).isEqualTo("open");
+        assertThat(newConversation).isNotEqualTo(oldConversation);
+    }
+
+    @Test
+    void acceptingOneApplicationClosesAnyOtherAcceptedApplicationAndOldConversation() throws Exception {
+        User publisher = user("authorized");
+        User staleApplicant = user("authorized");
+        User pendingApplicant = user("authorized");
+        Item item = item(publisher, "lost");
+
+        jdbc.update("INSERT INTO applications (item_id, applicant_id, type, content, status, created_at) "
+                        + "VALUES (?, ?, 'help', '异常遗留的已通过申请', 'accepted', NOW())",
+                item.getId(), staleApplicant.getId());
+        long staleApplication = jdbc.queryForObject("SELECT MAX(id) FROM applications "
+                + "WHERE item_id = ? AND applicant_id = ?", Long.class, item.getId(), staleApplicant.getId());
+        jdbc.update("INSERT INTO conversations (item_id, application_id, publisher_id, applicant_id, "
+                        + "status, publisher_read_id, applicant_read_id, created_at) "
+                        + "VALUES (?, ?, ?, ?, 'open', 0, 0, NOW())",
+                item.getId(), staleApplication, publisher.getId(), staleApplicant.getId());
+
+        long pendingApplication = submit(item, pendingApplicant);
+        long newConversation = acceptApplication(pendingApplication, publisher);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
+                String.class, staleApplication)).isEqualTo("closed");
+        assertThat(jdbc.queryForObject("SELECT status FROM conversations WHERE id = ?",
+                String.class, jdbc.queryForObject("SELECT id FROM conversations WHERE application_id = ?",
+                        Long.class, staleApplication))).isEqualTo("closed");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE receiver_id = ? "
+                        + "AND type = 'system_notice' AND title = '申请已关闭' AND content LIKE ?",
+                Integer.class, staleApplicant.getId(), "%" + item.getTitle() + "%")).isGreaterThan(0);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM applications "
+                        + "WHERE item_id = ? AND status = 'accepted'", Integer.class, item.getId()))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM conversations WHERE id = ?",
+                String.class, newConversation)).isEqualTo("open");
+    }
+
+    @Test
+    void resolveAndDeleteClosePendingApplicationsWithNotifications() throws Exception {
+        User publisher = user("authorized");
+        User first = user("authorized");
+        User second = user("authorized");
+        Item resolvedItem = item(publisher, "found");
+        resolvedItem.setTitle("结案通知测试物品");
+        jdbc.update("UPDATE items SET title = ? WHERE id = ?", resolvedItem.getTitle(), resolvedItem.getId());
+        long firstApplication = submit(resolvedItem, first);
+        long secondApplication = submit(resolvedItem, second);
+
+        mvc.perform(post("/api/items/" + resolvedItem.getId() + "/resolve")
+                .header("Authorization", bearer(publisher))).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
+                String.class, firstApplication)).isEqualTo("closed");
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
+                String.class, secondApplication)).isEqualTo("closed");
+        assertApplicantClosedNotice(first, resolvedItem);
+        assertApplicantClosedNotice(second, resolvedItem);
+
+        Item deletedItem = item(publisher, "lost");
+        deletedItem.setTitle("删除通知测试物品");
+        jdbc.update("UPDATE items SET title = ? WHERE id = ?", deletedItem.getTitle(), deletedItem.getId());
+        long deletedApplication = submit(deletedItem, first);
+        mvc.perform(delete("/api/items/" + deletedItem.getId())
+                .header("Authorization", bearer(publisher))).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT status FROM applications WHERE id = ?",
+                String.class, deletedApplication)).isEqualTo("closed");
+        assertApplicantClosedNotice(first, deletedItem);
+    }
+
+    private void assertApplicantClosedNotice(User applicant, Item item) {
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE receiver_id = ? "
+                        + "AND type = 'system_notice' AND title = '申请已关闭' AND content LIKE ?",
+                Integer.class, applicant.getId(), "%" + item.getTitle() + "%")).isGreaterThan(0);
+    }
+
+    @Test
+    void detailMasksPhoneInLegacyCategoryAndTreatsMissingStatusAsNotFound() throws Exception {
+        User publisher = user("authorized");
+        Item item = item(publisher, "lost");
+        jdbc.update("UPDATE items SET title = ?, category = ? WHERE id = ?",
+                "分类遮掩样例", "13800000000", item.getId());
+
+        mvc.perform(get("/api/items/" + item.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("[已隐藏联系方式]"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("13800000000"))));
+
+        Item missingStatus = item(publisher, "lost");
+        jdbc.update("UPDATE items SET status = NULL WHERE id = ?", missingStatus.getId());
+        mvc.perform(get("/api/items/" + missingStatus.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void notificationPagesOrderSameSecondMessagesByIdWithoutDuplicates() throws Exception {
+        User receiver = user("authorized");
+        for (int index = 0; index < 3; index++) {
+            jdbc.update("INSERT INTO messages (receiver_id, type, title, content, is_read, created_at) "
+                            + "VALUES (?, 'system_notice', ?, ?, FALSE, '2026-01-01 12:00:00')",
+                    receiver.getId(), "同秒通知" + index, "内容" + index);
+        }
+        List<Long> ids = jdbc.queryForList("SELECT id FROM messages WHERE receiver_id = ? ORDER BY id",
+                Long.class, receiver.getId());
+        assertThat(ids).hasSize(3);
+
+        var mapper = new tools.jackson.databind.json.JsonMapper();
+        var firstPage = mapper.readTree(mvc.perform(get("/api/messages")
+                        .param("page", "1").param("pageSize", "2")
+                        .header("Authorization", bearer(receiver)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var secondPage = mapper.readTree(mvc.perform(get("/api/messages")
+                        .param("page", "2").param("pageSize", "2")
+                        .header("Authorization", bearer(receiver)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<Long> paged = new ArrayList<>();
+        firstPage.path("messages").forEach(message -> paged.add(message.path("id").asLong()));
+        secondPage.path("messages").forEach(message -> paged.add(message.path("id").asLong()));
+
+        assertThat(firstPage.path("total").asLong()).isEqualTo(3);
+        assertThat(secondPage.path("total").asLong()).isEqualTo(3);
+        assertThat(paged).containsExactly(ids.get(2), ids.get(1), ids.get(0));
     }
 
     @Test

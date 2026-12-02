@@ -79,7 +79,7 @@ Page({
       item.tagList = Array.isArray(tags) ? tags : []
       item.timeAgo = formatTimeAgo(item.createdAt)
       const app = getApp()
-      const expires = item.expireAt ? new Date(item.expireAt).getTime() : 0
+      const expires = item.expireAt ? new Date(item.expireAt).getTime() : NaN
       const isTimeExpired = !Number.isFinite(expires) || expires <= Date.now()
       const canInteract = item.status === 'active' && !isTimeExpired
       this.setData({
@@ -90,7 +90,8 @@ Page({
         canInteract,
         applicationSheetOpen: this.data.applicationSheetOpen && canInteract,
         isTimeExpired: item.status === 'active' && isTimeExpired,
-        canRenew: item.status === 'expired' || (item.status === 'active' && expires <= Date.now() + 3 * 86400000),
+        canRenew: item.status === 'expired' || (item.status === 'active' &&
+          (!Number.isFinite(expires) || expires <= Date.now() + 3 * 86400000)),
         isLoading: false
       })
       if (item.type === 'lost') this.loadComments(item.id)

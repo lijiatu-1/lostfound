@@ -1,6 +1,16 @@
 import { messageApi } from '../../utils/api.js'
 import { formatTimeAgo } from '../../utils/formatTime.js'
 
+function maxLoadedMessageId(messages) {
+  let maxId = null
+  for (const message of messages) {
+    const id = Number(message && message.id)
+    if (!Number.isInteger(id) || id <= 0) continue
+    if (maxId === null || id > maxId) maxId = id
+  }
+  return maxId
+}
+
 Page({
   data: {
     messages: [],
@@ -132,11 +142,13 @@ Page({
 
   markAllRead() {
     if (this.data.markingAll || this.data.isLoading) return Promise.resolve()
+    const maxId = maxLoadedMessageId(this.data.messages)
+    if (!maxId) return Promise.resolve()
     const requestId = this.messagesRequestId
     const token = wx.getStorageSync('token')
     const unreadIds = new Set(this.data.messages.filter(msg => !msg.isRead).map(msg => String(msg.id)))
     this.setData({ markingAll: true })
-    return messageApi.markAllRead()
+    return messageApi.markAllRead(maxId)
       .then(res => {
         if (!res || res.success !== true) throw new Error('操作未完成，请重试')
         if (requestId !== this.messagesRequestId || token !== wx.getStorageSync('token')) return

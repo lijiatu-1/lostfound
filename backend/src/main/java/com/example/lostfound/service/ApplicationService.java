@@ -12,5 +12,6 @@ public interface ApplicationService {
     Application submit(Long userId, Long itemId, String content);
     Long handle(Long applicationId, Long publisherId, String action);
     void closePendingByItemId(Long itemId);
+    void closeAcceptedByItemId(Long itemId);
     void deleteByItemId(Long itemId);
 }

@@ -278,6 +278,30 @@ test('detail hides application actions immediately when active status is already
   assert.equal(calls.length, 2)
 })
 
+test('detail treats missing or invalid expireAt like my-publish for renewal', async () => {
+  const { calls } = setup()
+  const page = await loadPage('detail')
+  page.onLoad({ id: 9 })
+  page.onShow()
+  calls[1].success({ statusCode: 200, data: {
+    id: 9, publisherId: 9, title: '异常到期时间', type: 'found', status: 'active',
+    expireAt: 'not-a-date', images: '[]', tags: '[]'
+  } })
+  await settle()
+  assert.equal(page.data.isTimeExpired, true)
+  assert.equal(page.data.canRenew, true)
+
+  page.itemId = 10
+  const missing = page.loadItem()
+  calls[2].success({ statusCode: 200, data: {
+    id: 10, publisherId: 9, title: '缺失到期时间', type: 'found', status: 'active',
+    images: '[]', tags: '[]'
+  } })
+  await missing
+  assert.equal(page.data.isTimeExpired, true)
+  assert.equal(page.data.canRenew, true)
+})
+
 test('detail refreshes approval status and enables applications without restarting', async () => {
   const { calls, app } = setup()
   app.globalData.isAuthenticated = false
@@ -1405,6 +1429,7 @@ test('mark all notifications read affects only the visible snapshot and sends on
   const pending = page.markAllRead()
   page.markAllRead()
   assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0].data, { maxId: 1 })
   assert.equal(page.data.markingAll, true)
   page.setData({ messages: [...page.data.messages, { id: 2, isRead: false }] })
   calls[0].success({ statusCode: 200, data: { success: true } })
@@ -1413,6 +1438,25 @@ test('mark all notifications read affects only the visible snapshot and sends on
   assert.deepEqual(page.data.messages.map(message => message.isRead), [true, false])
   assert.equal(page.data.markingAll, false)
   assert.equal(toasts.length, 1)
+})
+
+test('mark all uses the largest loaded notification id and skips empty lists', async () => {
+  const { calls } = setup()
+  wx.showToast = () => {}
+  const page = await loadPage('messages')
+  page.messagesRequestId = 1
+  page.setData({ isLoading: false, messages: [{ id: 1, isRead: false }, { id: 3, isRead: false }] })
+  const pending = page.markAllRead()
+  assert.deepEqual(calls[0].data, { maxId: 3 })
+  calls[0].success({ statusCode: 200, data: { success: true } })
+  await pending
+  await settle()
+
+  const beforeEmpty = calls.filter(call => /\/messages\/read-all$/.test(call.url)).length
+  const empty = await loadPage('messages')
+  empty.setData({ isLoading: false, messages: [] })
+  await empty.markAllRead()
+  assert.equal(calls.filter(call => /\/messages\/read-all$/.test(call.url)).length, beforeEmpty)
 })
 
 test('old notification read callbacks cannot roll back a newer all-read action', async () => {
@@ -2135,6 +2179,49 @@ test('chat loads older history, merges new messages and stops polling when hidde
   } finally {
     page.onHide()
   }
+})
+
+test('chat read receipts use the last incoming message instead of the user own latest', async () => {
+  const { calls } = setup()
+  const page = await loadPage('chat')
+  page.id = 5
+  page._visible = true
+
+  const loading = page.load()
+  calls[0].success({ statusCode: 200, data: {
+    conversation: { id: 5, status: 'open' },
+    messages: [{ id: 51, senderId: 8 }, { id: 52, senderId: 7 }], hasMore: false
+  } })
+  await loading
+  await settle()
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].data, { messageId: 51 })
+  calls[1].success({ statusCode: 200, data: { success: true } })
+  await settle()
+
+  const refresh = page.refresh()
+  calls[2].success({ statusCode: 200, data: {
+    conversation: { id: 5, status: 'open' },
+    messages: [
+      { id: 51, senderId: 8 }, { id: 52, senderId: 7 },
+      { id: 53, senderId: 8 }, { id: 54, senderId: 7 }
+    ],
+    hasMore: false
+  } })
+  await refresh
+  await settle()
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[3].data, { messageId: 53 })
+  calls[3].success({ statusCode: 200, data: { success: true } })
+  await settle()
+
+  page.setData({ messages: [
+    ...page.data.messages,
+    { id: 55, senderId: 8, mine: false },
+    { id: 56, senderId: 7, mine: true }
+  ] })
+  page.jumpToLatest()
+  assert.deepEqual(calls[4].data, { messageId: 55 })
 })
 
 test('chat refresh bridges multiple pages before displaying and marking the latest message read', async () => {

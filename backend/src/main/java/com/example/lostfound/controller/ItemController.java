@@ -95,7 +95,7 @@ public class ItemController {
     @GetMapping("/{id}")
     public ResponseEntity<?> detail(@PathVariable Long id) {
         Item item = items.findById(id);
-        return item == null || "deleted".equals(item.getStatus())
+        return item == null || item.getStatus() == null || "deleted".equals(item.getStatus())
                 ? ResponseEntity.notFound().build() : ResponseEntity.ok(redactPublicText(item));
     }
 
@@ -154,6 +154,7 @@ public class ItemController {
         Item item = itemMapper.lockById(id);
         requireOwner(item, userId);
         if (!"processing".equals(item.getStatus())) throw new IllegalStateException("只有处理中的物品可以重新开放");
+        applications.closeAcceptedByItemId(id);
         conversations.closeByItemId(id);
         item.setStatus("active");
         if (item.getExpireAt() == null || !item.getExpireAt().isAfter(LocalDateTime.now())) {
@@ -304,6 +305,7 @@ public class ItemController {
         view.setTitle(maskPhone(view.getTitle()));
         view.setDescription(maskPhone(view.getDescription()));
         view.setLocationName(maskPhone(view.getLocationName()));
+        view.setCategory(maskPhone(view.getCategory()));
         view.setTags(maskPhone(view.getTags()));
         return view;
     }

@@ -54,6 +54,13 @@ Page({
       timeAgo: formatTimeAgo(message.createdAt)
     }))
   },
+  lastIncomingMessageId(messages) {
+    const userId = getApp().globalData.userId
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (String(messages[index].senderId) !== String(userId)) return messages[index].id
+    }
+    return null
+  },
   markVisibleRead(messageId) {
     if (!messageId) return
     const seenId = String(messageId)
@@ -83,7 +90,7 @@ Page({
         scrollTargetId: messages.length ? 'msg-' + messages[messages.length - 1].id : '',
         loading: false, error: ''
       })
-      if (messages.length) this.markVisibleRead(messages[messages.length - 1].id)
+      this.markVisibleRead(this.lastIncomingMessageId(messages))
     }).catch(err => {
       if (requestId !== this._requestId || !this._visible) return
       this.setData({ loading: false, error: err.message || '会话加载失败' })
@@ -126,7 +133,6 @@ Page({
       const added = recent.filter(message => !ids.has(String(message.id))
         && (!lastKnownId || compareMessageIds(message.id, lastKnownId) > 0))
       const messages = [...existing, ...added]
-      const latestId = recent.length ? String(recent[recent.length - 1].id) : ''
       const shouldScroll = scrollToBottom || !this._readingHistory
       if (scrollToBottom) this._readingHistory = false
       this.setData({
@@ -140,7 +146,7 @@ Page({
         scrollTargetId: shouldScroll && messages.length
           ? 'msg-' + messages[messages.length - 1].id : this.data.scrollTargetId
       })
-      if (shouldScroll && latestId) this.markVisibleRead(recent[recent.length - 1].id)
+      if (shouldScroll) this.markVisibleRead(this.lastIncomingMessageId(messages))
     }).catch(err => {
       if (requestId === this._requestId && this._visible) {
         this.setData({ refreshError: err.message || '新消息刷新失败，请重试' })
@@ -180,7 +186,7 @@ Page({
     if (!messages.length) return
     this._readingHistory = false
     this.setData({ scrollTargetId: 'msg-' + messages[messages.length - 1].id, newCount: 0 })
-    this.markVisibleRead(messages[messages.length - 1].id)
+    this.markVisibleRead(this.lastIncomingMessageId(messages))
   },
   input(e) {
     this._draftRevision = (this._draftRevision || 0) + 1

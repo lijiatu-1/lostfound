@@ -1,6 +1,6 @@
 # 部署前依赖审计
 
-2026-12-02 19:24（北京时间）复核：按当前 POM 重新生成实际依赖树并查询 OSV，**130 个第三方 Maven 包，0 条命中**；查询时间为 `2026-12-02T11:24:49.551Z`，证据日志 `backend/target/osv-audit-20261202.log`、依赖树 `backend/target/dependency-audit-tree-20261202.txt`（均不提交）。同日完整构建后端 217 项（Surefire 211、Failsafe 6）、前端 185 项通过。本轮未新增或变更依赖；查询范围仍是实际解析的 compile／runtime／test／provided JAR，不含 Maven 插件、JDK、MySQL 服务器、容器镜像或微信 SDK；无命中不代表无未知漏洞、公告延迟或最终生产环境已验收。
+2026-12-02 19:24（北京时间）复核：按当前 POM 重新生成实际依赖树并查询 OSV，**130 个第三方 Maven 包，0 条命中**；查询时间为 `2026-12-02T11:24:49.551Z`，证据日志 `backend/target/osv-audit-20261202.log`、依赖树 `backend/target/dependency-audit-tree-20261202.txt`（均不提交）。同日完整构建后端 227 项（Surefire 221、Failsafe 6）、前端 188 项通过。本轮未新增或变更依赖；查询范围仍是实际解析的 compile／runtime／test／provided JAR，不含 Maven 插件、JDK、MySQL 服务器、容器镜像或微信 SDK；无命中不代表无未知漏洞、公告延迟或最终生产环境已验收。
 
 2026-10-16 00:07 补充：生产配置提前校验和实际 JAR 缺失／空白凭据场景补齐后，后端 204 项（Surefire 198、Failsafe 6）／前端 182 项通过。POM 未改，依赖查询仍为 10 月 15 日 23:34 的 130 包 OSV 无命中记录；当前后端源码密钥扫描复验无命中，不等于新的依赖查询、历史清理或生产放行。
 

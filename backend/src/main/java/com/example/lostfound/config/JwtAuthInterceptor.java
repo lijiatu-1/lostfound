@@ -74,9 +74,8 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         // checked inside ImageController against the optional JWT.
         if ("GET".equals(method) && path.matches("/api/assets/[0-9]+/content")) return true;
 
-        // 分类和搜索公开
-        // 评论查看公开
-        if (path.startsWith("/api/comments/item") && "GET".equals(method)) return true;
+        // 评论查看公开：必须是精确的物品评论路径，避免前缀匹配放行子路径。
+        if ("GET".equals(method) && path.matches("/api/comments/item/[0-9]+")) return true;
 
         // AI 识别暂不公开（需要认证才能使用）
         // 上传需要认证

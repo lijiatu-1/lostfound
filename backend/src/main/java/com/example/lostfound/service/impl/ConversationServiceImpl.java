@@ -113,10 +113,16 @@ public class ConversationServiceImpl implements ConversationService {
         if (seen == null || !conversationId.equals(seen.getConversationId())) {
             throw new IllegalArgumentException("消息不属于当前会话");
         }
+        // Never advance the cursor to the client's own message or an arbitrary
+        // large id; clamp to the latest incoming message at or before the receipt.
+        Long incomingId = messages.maxIncomingIdAtOrBefore(conversationId, messageId, userId);
+        if (incomingId == null || incomingId <= 0) {
+            return;
+        }
         if (userId.equals(conversation.getPublisherId())) {
-            conversations.markPublisherRead(conversationId, messageId);
+            conversations.markPublisherRead(conversationId, incomingId);
         } else {
-            conversations.markApplicantRead(conversationId, messageId);
+            conversations.markApplicantRead(conversationId, incomingId);
         }
     }
 

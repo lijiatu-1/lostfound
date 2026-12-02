@@ -284,7 +284,7 @@ export const messageApi = {
   // The backend aggregates system-notification and conversation unread counts.
   getUnreadCount: () => get('/messages/count'),
   markRead: (id) => post('/messages/' + id + '/read'),
-  markAllRead: () => post('/messages/read-all')
+  markAllRead: (maxId) => post('/messages/read-all', { maxId })
 }
 
 export const commentApi = {

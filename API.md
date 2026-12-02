@@ -24,14 +24,14 @@
 | 方法和路径 | 请求 / 返回 |
 | --- | --- |
 | `GET /items?type=&category=&keyword=&page=&pageSize=` | `{items,total,page,pageSize}`；只含公示中且未过期的物品；关键词、类型和分类同时生效 |
-| `GET /items/{id}` | 详情；不会出现电话和经纬度 |
+| `GET /items/{id}` | 详情；不会出现电话和经纬度；status 缺失或 deleted 返回 404；历史公开文本（含 category）中的手机号会遮盖 |
 | `GET /items/my?status=&page=&pageSize=` | 本人的发布，`status` 可选 `active/processing/resolved/expired`；按实际到期时间区分 active/expired，不依赖定时任务是否已运行；返回 `{items,total,page,pageSize,resolvedCount}` |
 | `POST /items` | `{type,title,description,locationName,category?,tags?,imageAssetIds?}` |
 | `PUT /items/{id}` | 相同可编辑字段；仅发布者、仅未到期的 active，过期后须先延期 |
-| `POST /items/{id}/resolve` | 发布者可将 active、processing 或 expired 物品结案，并关闭私信 |
-| `POST /items/{id}/reopen` | 发布者将 processing 重新开放，关闭原会话 |
+| `POST /items/{id}/resolve` | 发布者可将 active、processing 或 expired 物品结案，并关闭私信；该物品所有 pending 申请逐条改为 closed 并通知申请人。自然过期不会触发该关闭 |
+| `POST /items/{id}/reopen` | 发布者将 processing 重新开放：该物品所有 accepted 申请改为 closed 并通知申请人，关闭旧会话，物品回到 active。重新开放后同一申请人仍不能再次申请 |
 | `POST /items/{id}/renew` | active 临期或 expired 延期 |
-| `DELETE /items/{id}` | 逻辑删除，保留历史申请/会话 |
+| `DELETE /items/{id}` | 逻辑删除，保留历史申请/会话；pending 申请逐条 closed 并通知申请人 |
 | `POST /assets` | multipart `file` + `purpose=item|certification` → `{assetId,url,purpose}` |
 | `GET /assets/{id}/content` | 物品图公开；校园卡图仅本人/管理员凭 JWT 下载 |
 
@@ -45,25 +45,28 @@ JPEG 只重建必要的 JFIF／Adobe 颜色解释与单一 EXIF 方向标签，�
 
 `images` 字段在物品响应中是资产 ID 的 JSON 数组字符串。客户端根据 ID 拼出 `/api/assets/{id}/content`。历史旧 URL 不会从物品接口返回；若原记录含旧 URL，响应中的 `legacyImagesPresent` 为 `true`，数据库原值暂保留。编辑时不传 `imageAssetIds` 可保留原图片记录，主动更换时提交受控资产 ID 列表。发布和编辑不接受任意图片 URL、电话或坐标，公开文本也拒绝填写手机号；旧帖物品响应（包括状态操作返回值）中的手机号会遮盖。
 
-公开评论仅允许未过期的 active 寻物帖；评论中的连续或以空格、连字符分隔的手机号会被拒绝，历史评论读取时会遮盖。
+公开评论仅允许未过期的 active 寻物帖；评论中的连续或以空格、连字符分隔的手机号会被拒绝，历史评论读取时会遮盖。新评论不会发送系统通知；dev 种子中的 `comment_notice` 仅为演示数据，不代表新评论会产生通知。
+
+`GET /api/comments/item/{id}` 是唯一公开的评论读取路径；`/api/comments/item/{id}/extra`、非数字 ID 等不匹配路径需要认证。未知 API 路径在通过认证后返回 404 JSON，不误报 500。
 
 ## 申请、私信和通知
 
 | 方法和路径 | 请求 / 返回 |
 | --- | --- |
-| `POST /applications` | 仅 `{itemId,content}`；found 自动 claim，lost 自动 help |
+| `POST /applications` | 仅 `{itemId,content}`；found 自动 claim，lost 自动 help。同一用户对同一物品同类型只保留一条申请（`uk_application_once`）；被拒或重新开放后不能再次申请。自然过期不关闭 pending，续期后可继续处理 |
 | `GET /applications/item/{itemId}` | 仅发布者可查看，软删除物品的历史仍可读；每条申请附带脱敏的 `itemTitle` 与 `applicantName`，不返回学号或校园卡图片 |
 | `GET /applications/my` | 当前用户的申请；每条附带脱敏的 `itemTitle` 和 `itemRemoved`（软删除或缺失时为 `true`），记录不存在时给出占位标题 |
 | `GET /applications/my/item/{itemId}` | `{application}`；仅查询当前用户对该物品的申请，尚未申请时为 `null` |
-| `POST /applications/{id}/handle` | `{action:"accept"|"reject"}`；仅未到期的 active 物品可处理待处理申请，过期须先延期；批准返回 `conversationId` |
+| `POST /applications/{id}/handle` | `{action:"accept"|"reject"}`；仅未到期的 active 物品可处理待处理申请，过期须先延期；批准返回 `conversationId`。批准时会防御性关闭该物品其它 accepted 申请和旧会话并通知 |
 | `GET /conversations` | `{conversations:[...]}`，仅本人参与的会话；按最近消息或建立时间排序，每条含 `lastActivityAt` 与当前用户的 `unreadCount` |
 | `GET /conversations/{id}/messages?limit=50&beforeId=` | `{conversation,messages,hasMore}`；按 ID 升序返回最近消息，传入最旧消息 ID 可翻阅更早历史（limit 1–100） |
 | `POST /conversations/{id}/messages` | `{content}`；仅 open 且物品 processing 可发 |
-| `POST /conversations/{id}/read` | `{messageId}`；只标记当前会话中已展示到该 ID 的消息，避免并发新消息被误标已读 |
-| `GET /messages?page=&pageSize=` | 分页系统通知列表，返回 `{messages,total,page,pageSize}` |
+| `POST /conversations/{id}/read` | `{messageId}`；先校验消息属于会话，再把游标推进到该会话中 `id <= messageId` 的最后一条对方消息；没有对方消息时成功 no-op。自己发送的最新消息或越过当前消息的 ID 不会直接成为游标 |
+| `GET /messages?page=&pageSize=` | 分页系统通知列表，返回 `{messages,total,page,pageSize}`；按 `created_at DESC, id DESC` 稳定排序 |
+| `POST /messages/read-all` | `{maxId}` 正整数必填；只把当前用户 `id <= maxId` 的未读通知标为已读，请求期间新插入的通知不受影响；缺失、0、负数、小数、溢出或非数字返回 400 |
 | `GET /messages/count` | `{count,notificationCount,conversationCount}` |
 
-发信与已读回执独立：发送自己的消息不会推进任一方的已读位置，也不会把尚未显示的对方消息误标为已读。获取消息列表本身不推进已读位置；页面显示完成后调用 `/read`，游标只向前移动。会话列表及个人中心统计均排除本人发出的消息。
+发信与已读回执独立：发送自己的消息不会推进任一方的已读位置，也不会把尚未显示的对方消息误标为已读。获取消息列表本身不推进已读位置；页面显示完成后调用 `/read`，服务端只把游标推进到该会话中不超过回执 ID 的最后一条对方消息，客户端自己的最新消息或过大的 ID 不能直接把游标推到更远；没有可推进的对方消息时成功 no-op，游标只向前移动。会话列表及个人中心统计均排除本人发出的消息。
 
 `POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，第三方失败返回 502；不接受 `imageUrl`。
 

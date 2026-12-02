@@ -1,5 +1,20 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-02：业务可靠性审计修复（P1-A / P2-A~F）
+
+- P1-A 重新开放/批准一致性：`ItemController.reopen` 调 `ApplicationService.closeAcceptedByItemId`，把该物品所有 accepted 申请改为 closed、逐条发送含物品标题的“申请已关闭”通知，再关闭旧会话并回到 active；`ApplicationServiceImpl.handle` 批准后防御性关闭其它 accepted 申请（通知）并关闭旧 open 会话，再建本次会话；同一申请人因 `uk_application_once` 仍不能再次申请（400）。新增/扩展 WorkflowIntegrationTest 覆盖 accept→reopen、通知、旧会话 closed、同申请人 400、新申请人 accept 后全库仅 1 条 accepted，以及异常遗留 accepted 的防御性关闭。
+- P2-A 私信已读游标：`ConversationServiceImpl.markRead` 先校验消息属于会话，再取 `id <= messageId AND sender_id <> userId` 的最大消息 ID；不存在则成功 no-op；只把该值交给 GREATEST。`pages/chat/chat.js` 新增 `lastIncomingMessageId`，load/refresh/jumpToLatest 不再取最后一条消息，而是最后一条对方消息。后端 HTTP 测试验证自己的最新消息只推进到上一条对方消息、旧回执不推进、最后一条对方消息清零、无对方消息 no-op；前端新增对应回归。
+- P2-B 全部已读截止：`POST /messages/read-all` 改为 `{maxId}` 正整数必填；SQL 限定 `receiver_id=? AND is_read=false AND id<=?`；前端按已加载消息最大 ID 传参，无消息不发请求。HTTP 测试验证截止后新通知保持未读、非法 maxId 400；前端测试验证 maxId 与空列表不发请求。
+- P2-C 通知分页：`MessageServiceImpl.findByReceiverId` 增加 `id DESC` 次级排序；新增 `MessageServiceOrderTest` 与同秒三条跨页不重复/不丢失 HTTP 回归。
+- P2-D 公开路径与 404：`JwtAuthInterceptor` 评论公开路径改为精确 `GET /api/comments/item/[0-9]+`；`GlobalExceptionHandler` 对 `NoResourceFoundException` 返回 404 JSON。HTTP 测试验证 `/comments/item/1/extra`、非数字 ID 不再匿名放行，带认证未知路径 404。
+- P2-E 历史数据边界：`ItemController.redactPublicText` 对 category 遮盖手机号；`GET /items/{id}` 对 status 缺失返回 404；`pages/detail/detail.js` 对缺失/非法 expireAt 的 `canRenew` 与 my-publish 一致（invalid 视为可延期）。后端与前端测试覆盖。
+- P2-F 关闭申请通知：`ApplicationServiceImpl.closePendingByItemId` 改为查询 pending 后逐条 closed 并发送“申请已关闭”系统通知（结案/删除路径），不改变自然过期策略。Workflow 测试覆盖结案与删除两条路径。
+- 先失败后通过：修复前实际复现 14 项失败——HTTP 4（read 边界、no-op、read-all、路径/404）、Workflow 5（reopen、防御 accept、pending 通知、category/status、同秒分页）、MessageServiceOrder 1、前端 4（chat 对方消息、messages maxId/空列表、detail expireAt）。日志 `backend/target/backend-before-fix*.log`、`frontend-before-fix.log`；修复后针对性 43 项通过，日志 `backend-after-fix-focused.log`、`frontend-after-fix.log`。
+- 全量：前端 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败/错误/跳过；JAR 34,286,770 字节，SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。
+- 隔离真实 HTTP 冒烟：临时 MySQL + 临时媒体目录启动新 JAR，33 步全部通过（`backend/target/audit-smoke.log`，`AUDIT_SMOKE_OK`）；覆盖发布→申请→批准→双方私信/已读边界→重新开放→同一申请人 400→第三用户申请/批准→结案→read-all 截止与新增未读→评论路径/未知 404。只读核对会话游标最终 publisher_read_id=3（最后一条对方消息），未写用户 `example_db`；临时容器与媒体目录已删除。
+- 本期规则与文档：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。同步 API/README/backend README/QA/RELEASE_READINESS/DEPLOYMENT/DEPENDENCY_AUDIT。未新增依赖或迁移，dev 演示图片与刷新逻辑未改。
+- 未验证：真实微信登录、双账号真机与页面视觉、真实智谱、生产 HTTPS/域名、生产图片卷与备份、最终小程序包、远端 CI。未提交/推送、未部署、未调用真实平台。
+
 ## 2026-12-02：dev 演示帖接入受控图片（ImageGen 素材）
 
 - 新增 `DemoSeedCatalog` 统一 7 条演示帖的发布者/类型/标题/描述/地点/图片文件名；`DataInitializer` 继续按完整文本唯一行续期。新增 dev-only `DemoMediaInitializer`（`@Order(1)`，在种子/续期之后）为 7 条演示帖各补 1 张图片：查询完整文本唯一行，若 `items.images` 已是正整数 JSON 数组则跳过；否则按 `demo/<文件名>` 查找或创建 `media_assets`（owner=发布者、purpose=item、is_public=true、contentType/size/width/height），文件落盘到 `MEDIA_UPLOAD_DIR/demo/`，并把 `items.images` 写成 `[assetId]`。按 storage_key 复用，重启不重复插入/复制；U盘、篮球、用户新建物品不做图片关联；`prod` 无该组件。

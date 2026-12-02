@@ -15,7 +15,7 @@ public interface MessageService {
 
     void markAsRead(Long id);
 
-    void markAllAsRead(Long receiverId);
+    void markAllAsRead(Long receiverId, long maxId);
 
     Integer countUnread(Long receiverId);
 

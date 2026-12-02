@@ -30,7 +30,7 @@ public class MessageServiceImpl implements MessageService {
         Page<Message> p = new Page<>(page, pageSize);
         QueryWrapper<Message> wrapper = new QueryWrapper<>();
         wrapper.eq("receiver_id", receiverId)
-               .orderByDesc("created_at");
+               .orderByDesc("created_at", "id");
         return messageMapper.selectPage(p, wrapper);
     }
 
@@ -57,8 +57,8 @@ public class MessageServiceImpl implements MessageService {
 
     @Override
     @Transactional
-    public void markAllAsRead(Long receiverId) {
-        messageMapper.markAllAsRead(receiverId);
+    public void markAllAsRead(Long receiverId, long maxId) {
+        messageMapper.markAllAsRead(receiverId, maxId);
     }
 
     @Override

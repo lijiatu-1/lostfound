@@ -6,6 +6,7 @@ import com.example.lostfound.service.MessageService;
 import com.example.lostfound.service.ConversationService;
 import com.example.lostfound.util.JwtUtil;
 import com.example.lostfound.util.ContactRedaction;
+import com.example.lostfound.util.RequestId;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -95,14 +96,17 @@ public class MessageController {
     }
 
     @PostMapping("/read-all")
-    public ResponseEntity<Map<String, Object>> markAllAsRead(@RequestHeader("Authorization") String token) {
+    public ResponseEntity<Map<String, Object>> markAllAsRead(
+            @RequestHeader("Authorization") String token,
+            @RequestBody Map<String, Object> body) {
         Long userId = jwtUtil.getUserIdFromToken(jwtUtil.extractToken(token));
-        messageService.markAllAsRead(userId);
-        
+        long maxId = RequestId.fromNumberOrString(body == null ? null : body.get("maxId"), "maxId");
+        messageService.markAllAsRead(userId, maxId);
+
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
         response.put("message", "全部已标记为已读");
-        
+
         return ResponseEntity.ok(response);
     }
 }

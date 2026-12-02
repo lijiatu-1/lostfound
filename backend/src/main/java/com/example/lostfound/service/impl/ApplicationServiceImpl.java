@@ -159,6 +159,8 @@ public class ApplicationServiceImpl implements ApplicationService {
         items.updateById(item);
         current.setStatus("accepted");
         applications.updateById(current);
+        // 防御性处理异常历史数据：同一物品只允许一条 accepted 申请。
+        closeAcceptedApplications(item.getId(), current.getId(), "已有新的处理中申请");
         List<Application> pending = applications.selectList(new QueryWrapper<Application>()
                 .eq("item_id", item.getId()).eq("status", "pending"));
         for (Application other : pending) {
@@ -166,6 +168,8 @@ public class ApplicationServiceImpl implements ApplicationService {
             applications.updateById(other);
             notifications.sendSystemNotice(other.getApplicantId(), "申请已关闭", "物品“" + item.getTitle() + "”已有处理中的申请");
         }
+        // 关闭异常遗留的旧会话，再为本次批准创建唯一新会话。
+        conversations.closeByItemId(item.getId());
         Conversation conversation = conversations.createForAcceptedApplication(current, publisherId);
         notifications.sendSystemNotice(current.getApplicantId(), "申请通过", "您对“" + item.getTitle() + "”的申请已通过，可进入私信沟通");
         return conversation.getId();
@@ -174,9 +178,49 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     @Transactional
     public void closePendingByItemId(Long itemId) {
-        Application update = new Application();
-        update.setStatus("closed");
-        applications.update(update, new QueryWrapper<Application>().eq("item_id", itemId).eq("status", "pending"));
+        List<Application> pending = applications.selectList(new QueryWrapper<Application>()
+                .eq("item_id", itemId).eq("status", "pending"));
+        if (pending.isEmpty()) {
+            return;
+        }
+        Item item = items.selectById(itemId);
+        String title = item == null ? "物品已移除" : item.getTitle();
+        for (Application application : pending) {
+            application.setStatus("closed");
+            applications.updateById(application);
+            if (application.getApplicantId() != null) {
+                notifications.sendSystemNotice(application.getApplicantId(), "申请已关闭",
+                        "物品“" + title + "”已结案或删除，申请已关闭");
+            }
+        }
+    }
+
+    @Override
+    @Transactional
+    public void closeAcceptedByItemId(Long itemId) {
+        closeAcceptedApplications(itemId, null, "已重新开放");
+    }
+
+    private void closeAcceptedApplications(Long itemId, Long keepApplicationId, String reason) {
+        QueryWrapper<Application> query = new QueryWrapper<Application>()
+                .eq("item_id", itemId).eq("status", "accepted");
+        if (keepApplicationId != null) {
+            query.ne("id", keepApplicationId);
+        }
+        List<Application> accepted = applications.selectList(query);
+        if (accepted.isEmpty()) {
+            return;
+        }
+        Item item = items.selectById(itemId);
+        String title = item == null ? "物品已移除" : item.getTitle();
+        for (Application application : accepted) {
+            application.setStatus("closed");
+            applications.updateById(application);
+            if (application.getApplicantId() != null) {
+                notifications.sendSystemNotice(application.getApplicantId(), "申请已关闭",
+                        "物品“" + title + "”" + reason + "，原申请已关闭");
+            }
+        }
     }
 
     @Override

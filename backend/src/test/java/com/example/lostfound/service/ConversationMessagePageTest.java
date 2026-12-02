@@ -115,17 +115,33 @@ class ConversationMessagePageTest {
     }
 
     @Test
-    void marksOnlyTheDisplayedMessageAsReadEvenIfANewerMessageExists() {
+    void markReadClampsToTheLatestIncomingMessageAtOrBeforeTheReceipt() {
         participant();
-        ChatMessage displayed = message(52);
-        displayed.setConversationId(3L);
-        when(messages.selectById(52L)).thenReturn(displayed);
+        ChatMessage own = message(52);
+        own.setConversationId(3L);
+        when(messages.selectById(52L)).thenReturn(own);
+        when(messages.maxIncomingIdAtOrBefore(3L, 52L, 7L)).thenReturn(51L);
 
         service.markRead(3L, 7L, 52L);
 
-        verify(conversations).markPublisherRead(3L, 52L);
+        verify(conversations).markPublisherRead(3L, 51L);
+        verify(conversations, never()).markPublisherRead(3L, 52L);
         verify(messages).selectById(52L);
-        verifyNoMoreInteractions(messages);
+        verify(messages).maxIncomingIdAtOrBefore(3L, 52L, 7L);
+    }
+
+    @Test
+    void markReadWithoutAnEarlierIncomingMessageIsASuccessfulNoOp() {
+        participant();
+        ChatMessage own = message(54);
+        own.setConversationId(3L);
+        when(messages.selectById(54L)).thenReturn(own);
+        when(messages.maxIncomingIdAtOrBefore(3L, 54L, 8L)).thenReturn(null);
+
+        service.markRead(3L, 8L, 54L);
+
+        verify(conversations, never()).markPublisherRead(anyLong(), anyLong());
+        verify(conversations, never()).markApplicantRead(anyLong(), anyLong());
     }
 
     @Test
