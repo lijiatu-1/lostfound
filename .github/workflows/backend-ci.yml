@@ -44,13 +44,15 @@ jobs:
               exit 1
             fi
           done
-          report="target/surefire-reports/TEST-com.example.lostfound.config.DevDemoDataRefreshIntegrationTest.xml"
-          test -f "$report"
-          grep -qE 'tests="[1-9][0-9]*"' "$report"
-          if grep -qE 'skipped="[1-9][0-9]*"' "$report"; then
-            echo "Dev demo data refresh suite was skipped"
-            exit 1
-          fi
+          for suite in DevDemoDataRefreshIntegrationTest DemoMediaInitializerIntegrationTest DemoMediaAutoStartupIntegrationTest; do
+            report="target/surefire-reports/TEST-com.example.lostfound.config.${suite}.xml"
+            test -f "$report"
+            grep -qE 'tests="[1-9][0-9]*"' "$report"
+            if grep -qE 'skipped="[1-9][0-9]*"' "$report"; then
+              echo "Dev config suite was skipped: ${suite}"
+              exit 1
+            fi
+          done
           report="target/failsafe-reports/TEST-com.example.lostfound.PackagedApplicationIT.xml"
           test -f "$report"
           grep -qE 'tests="[1-9][0-9]*"' "$report"

@@ -1,5 +1,15 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-02：dev 演示帖接入受控图片（ImageGen 素材）
+
+- 新增 `DemoSeedCatalog` 统一 7 条演示帖的发布者/类型/标题/描述/地点/图片文件名；`DataInitializer` 继续按完整文本唯一行续期。新增 dev-only `DemoMediaInitializer`（`@Order(1)`，在种子/续期之后）为 7 条演示帖各补 1 张图片：查询完整文本唯一行，若 `items.images` 已是正整数 JSON 数组则跳过；否则按 `demo/<文件名>` 查找或创建 `media_assets`（owner=发布者、purpose=item、is_public=true、contentType/size/width/height），文件落盘到 `MEDIA_UPLOAD_DIR/demo/`，并把 `items.images` 写成 `[assetId]`。按 storage_key 复用，重启不重复插入/复制；U盘、篮球、用户新建物品不做图片关联；`prod` 无该组件。
+- 图片素材：7 张由内置 ImageGen 生成（未使用图库原图），无人物、真实证件、姓名/学号、车牌、品牌标识或水印；生成后裁掉工具右下角“AI 生成”标记，统一转 JPEG（quality 82、progressive）并去除 EXIF/GPS/设备/时间元数据，1024×960、61–158 KB。资源在 `backend/src/main/resources/demo-media/`，来源/生成方式/许可见 `SOURCES.md`；学生证为无真实信息的通用卡面示意。
+- 测试：新增 `DemoMediaInitializerIntegrationTest` 3 项（Testcontainers dev + 隔离 MySQL + MockMvc）：① 全新库 7 条可见帖各有 1 个公开 JPEG 资产、文件存在、`/api/items` 与详情返回 images、`/api/assets/{id}/content` 200；② 二次启动资产 ID/行数/文件时间不变；③ 已有合法受控图片不覆盖，空数组/旧 URL 才补图。另新增 `DemoMediaAutoStartupIntegrationTest` 1 项，不手工调用 initializer，只验证全新库首次启动的自动顺序。`ProductionStartupIntegrationTest` 增加 prod 无 `demoMediaInitializer` Bean、`media_assets=0`、未创建 `demo/` 文件的断言。CI 必跑清单加入两个 dev 媒体的 Testcontainers 测试。
+- 启动顺序缺陷与修复：首次自动启动测试在未标注 `DataInitializer` 顺序时失败（7 条 active 但 0 图；Spring 对无 `@Order` 的 runner 使用最低优先级，`@Order(1)` 的媒体组件反而先执行）。为 `DataInitializer` 补 `@Order(0)` 后自动启动测试通过；前后日志 `backend/target/demo-media-autostart-before-order-fix.log` / `...after-order-fix.log`。手工调用 initializer 的测试无法捕获该问题，因此保留独立自动启动回归。
+- 本机 example_db 实测：7 条演示帖分别关联资产 ID 10–16，`/api/items` 返回 images，7 个内容接口均 200 且字节数与文件一致；U盘仍 deleted、篮球仍 resolved、id=10 用户后建“学生证”保持 expired（其既有 `[1]` 图片未被覆盖）。重启 8091 后资产 ID 与文件时间不变。
+- 全量回归：`mvn --offline --batch-mode verify` 最终 BUILD SUCCESS，Surefire 211 + Failsafe 6 = 217 项，0 失败/错误/跳过；JAR 34,285,577 字节，SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`；前端 185 项通过。接入过程中一次全量 verify 的 `PackagedApplicationIT` 因 Windows 临时目录日志文件被占用导致 JUnit 清理失败（6 项中 1 error，非业务断言失败），重跑通过；首次前端运行因仓库根临时 `vibe_images/` 未排除而失败，删除该生成工具 scratch 目录后 185 项通过。
+- 未验证：微信开发者工具/真机的实际图片渲染与缓存、生产图片卷/备份、最终小程序代码包、真实微信/智谱、生产 HTTPS 与远端 CI。未新增数据库迁移或依赖，未提交/推送，未部署。
+
 ## 2026-12-02 修正轮：dev 演示刷新 P1 边界修复
 
 - 评审指出的根因：`DataInitializer.refreshDemoItemsIfNeeded()` 仅按 `publisher_id + title` 批量更新，且未限制原状态；已删除／已解决／处理中的种子会被改回 active，同账号同名用户物品也会被一并更新，完整文本重复时还会一次改多行，造成状态与申请／会话不一致。
@@ -8,6 +18,7 @@
 - 先失败后通过证据：修复前 `mvn --offline --batch-mode -Dtest=DevDemoDataRefreshIntegrationTest test` 为 5 项中 3 失败（deleted 种子 `expected "deleted" but was "active"`；同名异文用户物品 `expected "expired" but was "active"`；重复两行均变为 active），日志 `backend/target/dev-refresh-tests-before-fix.log`；修复后同命令 5/5 通过，日志 `backend/target/dev-refresh-tests-after-fix.log`。
 - 全量复验：根目录 `node --test tests/*.test.mjs` 185 项通过；`backend` 执行 `mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 207 + Failsafe 6 = 213 项，0 失败／错误／跳过；JAR 33,530,399 字节，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。
 - 构建后用新 JAR 恢复 8091；`example_db` 只读核对仍为 7 条 active、U盘 deleted、篮球 resolved、id=10 用户后建“学生证”expired，Flyway 1–4 成功；本轮未向 `example_db` 写入测试数据。
+- 打包 JAR 隔离全新库复检：临时 MySQL + 临时媒体目录首次 dev 启动后，等待初始化完成可看到 7 个资产、7 条 images 与内容接口 200。注意 Tomcat 会先于 CommandLineRunner 接受请求，启动瞬间查询可能短暂看到图片尚未关联（本次观察到 0 图/4 资产），随后完成；演示时启动后稍等再刷新，不以启动瞬间响应判定失败。未写入 `example_db`，临时容器已删除。
 - 打包 JAR 隔离复检（临时 MySQL，未写 `example_db`）：首次 dev 启动生成 9 条；把 AirPods／Mate40／学生证分别置 deleted／resolved／processing（processing 附 accepted 申请与 open 会话），插入同账号同名异文“水杯”、复制一行完整文本“雨伞”，全部 active 置过期后重启。结果发现页 3 条（蓝色钱包、小米充电宝、水杯）；三条非安全状态、申请／会话保持不变；重复雨伞两行及同名异文水杯保持 expired 与原 `created_at`。证明修复已进入最终 JAR，证据 `backend/target/fixcheck-result.log`。
 - 文档与 CI：README、backend README、RELEASE_READINESS、QA 与本日志改为“完整文本唯一命中 + active/expired”的准确表述；DEPLOYMENT 更新 213 项与 JAR；API 补 `avatarUrl` 与 `AI_DAILY_LIMIT` 有效范围；CI 必跑清单加入 `DevDemoDataRefreshIntegrationTest`。
 - 依赖复核：按当前 POM 重新生成依赖树并实际查询 OSV（2026-12-02T11:24:49.551Z），130 个第三方包 0 条命中；证据 `backend/target/osv-audit-20261202.log`，已同步 DEPENDENCY_AUDIT。查询范围不含插件、JDK、数据库镜像或微信 SDK，不替代最终环境验收。

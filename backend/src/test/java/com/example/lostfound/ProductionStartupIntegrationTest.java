@@ -20,6 +20,7 @@ import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
@@ -62,11 +63,14 @@ class ProductionStartupIntegrationTest {
         assertThat(context.getBeansOfType(ProductionConfigValidator.class)).hasSize(1);
         assertThat(context.getBeansOfType(RuntimeProfileValidator.class)).hasSize(1);
         assertThat(context.getBeansOfType(DataInitializer.class)).isEmpty();
+        assertThat(context.containsBean("demoMediaInitializer")).isFalse();
+        assertThat(Files.notExists(Path.of(MEDIA_ROOT, "demo"))).isTrue();
         assertThat(context.containsBean("corsFilter")).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1",
                 Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM items", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM media_assets", Integer.class)).isZero();
         assertThat(http.getForEntity("/api/items/categories", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(http.getForEntity("/api/items/my", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }

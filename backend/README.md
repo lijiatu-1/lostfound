@@ -1,6 +1,6 @@
 # 后端
 
-2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：213 项通过（Surefire 207、Failsafe 6），前端 185 项通过；dev 演示数据刷新共 5 项 Testcontainers 回归（含 P1 边界修复），另有真实 HTTP 冒烟（隔离库，未写入用户 `example_db`）。dev 启动时若发现页无有效物品，只续期 7 条初始演示帖：按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active／expired 时更新；已删除／已解决／处理中的种子、用户新建的同名异文物品和完整文本重复行都跳过。已有有效物品时整体跳过，重复启动幂等，`prod` 无该逻辑。JAR 已重新产出，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。以下 2026-10-16 及更早条目保留为历史。
+2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：217 项通过（Surefire 211、Failsafe 6），前端 185 项通过；dev 演示数据刷新 5 项与演示图片 4 项（含自动启动顺序）Testcontainers 回归均实际执行，另有真实 HTTP 冒烟（隔离库，未写入用户 `example_db`）。dev 启动在种子／续期后为 7 条初始演示帖各补 1 张受控公开图片：资源在 `src/main/resources/demo-media/`，落盘 `MEDIA_UPLOAD_DIR/demo/`，按 storage_key 复用；已有合法 images 跳过，U盘／篮球／用户新建物品不做图片关联；`prod` 无该组件。演示图由 ImageGen 生成、已去水印/元数据，来源见 `demo-media/SOURCES.md`。JAR 34,285,577 字节，SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。以下 2026-10-16 及更早条目保留为历史。
 
 2026-10-16 00:33 当时源码独立构建 `mvn --offline --batch-mode -f backend/pom.xml verify`：208 项通过（Surefire 202、Failsafe 6），前端 185 项通过；没有复用旧项目编译产物，但复用本机已下载依赖。智谱 429 的安全分类和白名单诊断、每日限额独立错误码新增回归通过，上游全部模拟，不证明真实识图成功。本机已将经测试的 JAR 放回 `backend/target/lost-found-1.0.0.jar` 并核对 SHA-256；IDEA 原 8091 正常重启载入同版控制器，旧图／新图和匿名权限检查通过，没有新调用智谱。生产必填配置提前检查与实际 JAR 拒启动仍通过。下面更早数字保留为历史，生产和真机门槛没有被自动放行。
 

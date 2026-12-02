@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -17,6 +18,7 @@ import java.util.Set;
 
 @Component
 @Profile("dev")
+@Order(0)
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
@@ -28,31 +30,10 @@ public class DataInitializer implements CommandLineRunner {
      * 发现页为空时可续期的原始演示帖，按发布者 openid + 类型 + 标题 +
      * 描述 + 地点完整文本确定性识别。故意保留为过期／删除的“U盘”和已
      * 解决的“篮球”不在此列；用户后来新建的物品即使同名，只要文本不同
-     * 也不会命中。
+     * 也不会命中。演示图片同样以该目录中的 7 条记录为准。
      */
-    private static final List<RefreshableSeed> REFRESHABLE_SEEDS = List.of(
-            new RefreshableSeed("mock_openid_demo", "lost", "苹果AirPods Pro蓝牙耳机",
-                    "白色充电盒，左耳耳机丢失，在图书馆自习时发现不见。耳机是上周刚买的，充电盒上有轻微划痕。",
-                    "图书馆三楼自习室", 25),
-            new RefreshableSeed("mock_openid_demo", "lost", "华为Mate40手机",
-                    "黑色手机，带蓝色手机壳，屏幕右上角有轻微裂痕。",
-                    "一食堂二楼", 3 * 60),
-            new RefreshableSeed("mock_openid_user2", "lost", "学生证",
-                    "计算机学院学生证，姓名李四。在教学楼A栋丢失。",
-                    "教学楼A栋", 24 * 60),
-            new RefreshableSeed("mock_openid_user2", "found", "蓝色钱包",
-                    "在体育馆门口捡到蓝色钱包一个，内有现金和银行卡。",
-                    "体育馆门口", 45),
-            new RefreshableSeed("mock_openid_demo", "found", "小米充电宝",
-                    "白色充电宝，10000mAh，在图书馆一楼捡到。",
-                    "图书馆一楼", 5 * 60),
-            new RefreshableSeed("mock_openid_user2", "found", "雨伞",
-                    "深蓝色长柄雨伞，在教学楼B栋一楼大厅捡到。",
-                    "教学楼B栋", 2 * 24 * 60),
-            new RefreshableSeed("mock_openid_user2", "found", "水杯",
-                    "粉色保温杯，在教室最后一排捡到。",
-                    "教学楼C栋301", 6 * 60)
-    );
+    private static final List<DemoSeedCatalog.DemoSeed> REFRESHABLE_SEEDS =
+            DemoSeedCatalog.VISIBLE_SEEDS;
 
     private final UserService userService;
     private final ItemService itemService;
@@ -240,7 +221,7 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         int refreshed = 0;
-        for (RefreshableSeed seed : REFRESHABLE_SEEDS) {
+        for (DemoSeedCatalog.DemoSeed seed : REFRESHABLE_SEEDS) {
             User publisher = userService.findByOpenid(seed.publisherOpenid());
             if (publisher == null) {
                 log.info("dev 演示数据：种子“{}”的发布者不存在，跳过", seed.title());
@@ -278,10 +259,6 @@ public class DataInitializer implements CommandLineRunner {
         if (refreshed > 0) {
             log.info("dev 演示数据：发现页无有效物品，已刷新 {} 条原始演示帖", refreshed);
         }
-    }
-
-    private record RefreshableSeed(String publisherOpenid, String type, String title,
-                                   String description, String locationName, long createdMinutesAgo) {
     }
 
     private User createUser(String openid, String nickname, String status, String role, String realName, String studentId) {
