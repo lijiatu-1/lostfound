@@ -82,3 +82,52 @@
   - [20261202-8091-items.json.log](test-evidence/20261202-8091-items.json.log)
   - [20261202-example-db-readonly.log](test-evidence/20261202-example-db-readonly.log)
 - 说明：本轮为 API/数据库级验收，无浏览器或真机截图；未用截图代替不可执行的 UI 检查。临时容器 `lostp-acc-mysql-20261202` 及临时库 `lostp_acceptance`、`lostp_prodcheck`、`lostp_edge` 已在结束后删除；未向 `example_db` 写入任何测试数据。
+
+---
+
+## 七、2026-12-02 修正轮独立复验（HEAD `81e79f6`）
+
+**结论：DEF-1 已关闭；修正提交通过独立复验，未发现新的可复现应用缺陷。** 本节为修正轮追加记录，取代第六节中“DEF-1 仍开放、构建为 210 项、DEPLOYMENT 数字滞后”等当时结论；历史证据保留不改写。 测试起点 `81e79f6`（`81e79f6722d99925ba92a26db5518a7f7e538779`），`main` 与 `origin/main` 一致，工作树干净；本轮未修改源码，临时 MySQL 容器/库在结束后删除，`example_db` 只读。
+
+### 1. 修正轮全量回归与产物
+
+| 检查 | 实际结果 | 状态 |
+| --- | --- | --- |
+| 前端 `node --test tests/*.test.mjs` | **185 通过**，0 失败/跳过；[日志](test-evidence/20261202-frontend-tests-fixed.log) | **通过** |
+| 后端 `mvn --offline --batch-mode verify` | **BUILD SUCCESS**；Surefire **207** + Failsafe **6** = **213**，0 失败/错误/跳过；`DevDemoDataRefreshIntegrationTest` **5 项执行，skipped=0**；[日志](test-evidence/20261202-backend-verify-fixed.log) | **通过** |
+| JAR | `backend/target/lost-found-1.0.0.jar`，**33,530,399 字节**，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`；dev/prod 实际启动多次 | **通过** |
+| 8091 | `/api/items` 实际 `total=7`，7 条均 active；只读比对 7 条 type/title/description/location 与 `DataInitializer` 种子定义逐项一致（[种子文本](test-evidence/20261202-example-db-seed-text-fixed.log) / [比对结果](test-evidence/20261202-example-db-seed-text-compare-fixed.log)）；进程 `jps` 显示 `target/lost-found-1.0.0.jar`；[JSON](test-evidence/20261202-8091-items-fixed.json.log) | **通过（API 级）** |
+| `example_db` 只读 | U盘 `deleted`、篮球 `resolved`、id=10 用户后建“学生证”`expired`；Flyway 成功 4 条；未写库 | **通过** |
+
+### 2. DEF-1 边界独立复验（隔离 MySQL，真实 JAR）
+
+使用临时 MySQL 8.0.46 容器独立库，先 dev 启动生成 9 条物品（7 active、3 用户、Flyway 4），再按场景重启：
+
+| 场景 | 预期 | 实际 | 状态 |
+| --- | --- | --- | --- |
+| 三行分别置 deleted / resolved / processing（processing 附 accepted 申请 + open 会话），其余全过期 | 三行状态/`created_at`/申请/会话不变；安全种子恢复 active | AirPods `deleted|2026-02-01 01:02:03`、Mate40 `resolved|2026-02-02 02:03:04`、学生证 `processing|2026-02-03 03:04:05`；申请 `accepted`（`created_at=2026-02-03 03:10:00`）、会话 `open`（`created_at=2026-02-03 03:11:00`）；其余 4 条安全种子 active | **通过** |
+| 同账号同标题但描述/地点不同的用户“水杯” | 用户物品保持 expired 与原 `created_at`；种子正常恢复 | 用户物品 `expired|2026-01-02 03:04:05`；“水杯”种子 active；4 条 active | **通过** |
+| 完整文本重复两行“雨伞” | 该种子跳过，两行不变；其余种子正常 | 完整文本命中 2 行，均保持 expired 且 `created_at` 一致；“雨伞”未恢复；其余 3 条安全种子 active | **通过** |
+| 再次 dev 重启两次 | 全部物品状态/`created_at` 不变 | 两次快照均为 11 行且完全一致 | **通过** |
+| 同库 prod 启动 | 不刷新；Flyway 4；mock 登录拒绝 | 可见数 0；快照 11 行不变；Flyway 4；mock 400；用户数 3→3 | **通过** |
+
+最终隔离库：物品 1/2/3 分别为 deleted/resolved/processing，id=10 同名异文“水杯”为 expired 且时间 `2026-01-02 03:04:05`，id=11 完整重复“雨伞”为 expired，申请 accepted、会话 open；证据 [fixcheck 结果](test-evidence/20261202-fixcheck-result.json.log)、[最终库状态](test-evidence/20261202-fixcheck-db-final.log)、[运行日志](test-evidence/20261202-fixcheck.log)。**DEF-1 已关闭。**
+
+### 3. 修正轮主链路与部署门槛
+
+- 隔离库真实 HTTP **21 项全部通过**：管理员/普通用户 mock 登录、`avatarUrl` 保存并经 `/auth/user` 读回、发现页 7 条、发布、申请、重复申请 400、非发布者申请列表 403、批准建会话、处理中离开发现页、双方发信、未读汇总、读取列表不自动已读、自己发信不清零未读、双方显式已读、重新开放后旧会话 409 只读、结案后禁止发信且历史可读；最终库内 item=resolved、conversation=closed、messages=2、users=3。证据 [冒烟日志](test-evidence/20261202-smoke-fixed.log)、[冒烟结果](test-evidence/20261202-smoke-result-fixed.json.log)、[库状态](test-evidence/20261202-smoke-run-result.json.log)。
+- 空库 prod：`users=0 / items=0 / Flyway=1,2,3,4`，mock 登录 400 且不创建用户；HTTP API 基址退出码 1，先于 Hikari/Tomcat 拒绝且库未变化。证据 [门槛日志](test-evidence/20261202-prod-gate-fixed.log)、[门槛结果](test-evidence/20261202-prod-gate-result-fixed.json.log)。
+- 文档/CI 核对：`README.md`、`DEPLOYMENT.md`、`RELEASE_READINESS.md`、`backend/README.md`、`QA.md` 的 **213/185、JAR 哈希** 与实测一致（README 当前段落未列哈希/大小，属文档完整性提示，不是数值冲突）；`API.md` 的 `{nickname?,avatarUrl?}` 与真实 HTTP 保存/读回一致；`AI_DAILY_LIMIT` 的 1–5 与 `AiUsageServiceImpl` 的 `Math.max(1, Math.min(5, dailyLimit))` 一致；CI 必跑清单包含 `DevDemoDataRefreshIntegrationTest` 且本地该 suite 5 项、skipped=0。`project.config.json` 排除规则及前端 185 项继续通过；最终小程序代码包仍需重新导出。
+- 说明：实现方提供的 `dev-refresh-tests-before-fix.log` / `after-fix.log` 显示 5 项中 3 项先失败、后全部通过；本轮未在旧提交上重跑红态，独立依据是上一轮已复现 DEF-1 + 本轮新 JAR 的 deleted/resolved/processing、同名异文、完整重复三场景绿态。
+
+### 4. 修正轮未验证项与剩余风险
+
+真实微信登录、双账号真机与页面视觉、真实智谱、生产 HTTPS/域名、生产图片卷/备份、真实生产管理员初始化、最终小程序代码包与远端 CI 仍未验证；本轮未部署、未上传、未调用真实微信/智谱。剩余部署步骤与前文第五节相同；另建议交付前补齐 README 的 JAR 哈希/大小并按最终域名重新导出小程序包报告。
+
+### 5. 本轮证据
+
+- [20261202-fixcheck.log](test-evidence/20261202-fixcheck.log) / [20261202-fixcheck-result.json.log](test-evidence/20261202-fixcheck-result.json.log) / [20261202-fixcheck-db-final.log](test-evidence/20261202-fixcheck-db-final.log)
+- [20261202-smoke-fixed.log](test-evidence/20261202-smoke-fixed.log) / [20261202-smoke-result-fixed.json.log](test-evidence/20261202-smoke-result-fixed.json.log) / [20261202-smoke-run-result.json.log](test-evidence/20261202-smoke-run-result.json.log)
+- [20261202-prod-gate-fixed.log](test-evidence/20261202-prod-gate-fixed.log) / [20261202-prod-gate-result-fixed.json.log](test-evidence/20261202-prod-gate-result-fixed.json.log)
+- [20261202-backend-verify-fixed.log](test-evidence/20261202-backend-verify-fixed.log) / [20261202-frontend-tests-fixed.log](test-evidence/20261202-frontend-tests-fixed.log)
+- [20261202-8091-items-fixed.json.log](test-evidence/20261202-8091-items-fixed.json.log) / [20261202-example-db-readonly-fixed.log](test-evidence/20261202-example-db-readonly-fixed.log)
