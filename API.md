@@ -12,7 +12,7 @@
 | --- | --- |
 | `POST /auth/login` | `{code}` → `{token,user,unreadMessageCount}`。只有 dev 允许 `mock_` code |
 | `GET /auth/user` | 当前用户资料，以及 `certificationStatus`（`none/pending/rejected/authorized`）；`status=authorized` 表示身份已通过审核 |
-| `POST /auth/profile` | `{nickname}` 修改当前用户昵称；去除首尾空白后必须为 1–50 字且不能包含电话号码，空请求或无效字段返回 400 |
+| `POST /auth/profile` | `{nickname?,avatarUrl?}` 修改当前用户资料；`nickname` 去除首尾空白后必须为 1–50 字且不能包含电话号码，`avatarUrl` 为可选字符串并原样保存；空请求或不在上述字段内的键返回 400 |
 | `POST /auth/certification` | `{realName,studentId,cardPhotoAssetId}`；姓名与学号去除首尾空白后分别最多 100／50 字，缺失或超长返回 400；同一学号只能绑定一个当前账号，冲突返回 409；待审核不可重复提交，被拒后可重提，已认证不可重提 |
 | `GET /auth/certifications/pending` | 管理员待审核列表 |
 | `POST /auth/certification/{id}/review` | 管理员提交 `{action:"accept"|"reject",reviewMsg?}`；仅待审核可处理一次，拒绝后用户姓名与学号清空 |
@@ -65,7 +65,7 @@ JPEG 只重建必要的 JFIF／Adobe 颜色解释与单一 EXIF 方向标签，�
 
 发信与已读回执独立：发送自己的消息不会推进任一方的已读位置，也不会把尚未显示的对方消息误标为已读。获取消息列表本身不推进已读位置；页面显示完成后调用 `/read`，游标只向前移动。会话列表及个人中心统计均排除本人发出的消息。
 
-`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 只可调低（配置大于 5 仍按 5 执行）。未配置返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，第三方失败返回 502；不接受 `imageUrl`。
+`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，第三方失败返回 502；不接受 `imageUrl`。
 
 第三方失败统一保持 HTTP 502，响应为 `{success:false,code,message}`，`code` 只来自后端固定分类，不包含上游响应或异常内容：
 

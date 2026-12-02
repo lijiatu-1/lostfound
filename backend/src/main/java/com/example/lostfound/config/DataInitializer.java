@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Component
 @Profile("dev")
@@ -20,19 +21,37 @@ public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
+    /** 只有公示中或已过期但用户未删除／结案／进入处理的种子才可安全续期。 */
+    private static final Set<String> REFRESHABLE_STATUSES = Set.of("active", "expired");
+
     /**
-     * 发现页为空时可续期的原始演示帖，按发布者 openid + 标题确定性识别。
-     * 故意保留为过期／删除的“U盘”和已解决的“篮球”不在此列，用户后来
-     * 新建的同名或其它物品也不会被匹配。
+     * 发现页为空时可续期的原始演示帖，按发布者 openid + 类型 + 标题 +
+     * 描述 + 地点完整文本确定性识别。故意保留为过期／删除的“U盘”和已
+     * 解决的“篮球”不在此列；用户后来新建的物品即使同名，只要文本不同
+     * 也不会命中。
      */
     private static final List<RefreshableSeed> REFRESHABLE_SEEDS = List.of(
-            new RefreshableSeed("mock_openid_demo", "苹果AirPods Pro蓝牙耳机", 25),
-            new RefreshableSeed("mock_openid_demo", "华为Mate40手机", 3 * 60),
-            new RefreshableSeed("mock_openid_user2", "学生证", 24 * 60),
-            new RefreshableSeed("mock_openid_user2", "蓝色钱包", 45),
-            new RefreshableSeed("mock_openid_demo", "小米充电宝", 5 * 60),
-            new RefreshableSeed("mock_openid_user2", "雨伞", 2 * 24 * 60),
-            new RefreshableSeed("mock_openid_user2", "水杯", 6 * 60)
+            new RefreshableSeed("mock_openid_demo", "lost", "苹果AirPods Pro蓝牙耳机",
+                    "白色充电盒，左耳耳机丢失，在图书馆自习时发现不见。耳机是上周刚买的，充电盒上有轻微划痕。",
+                    "图书馆三楼自习室", 25),
+            new RefreshableSeed("mock_openid_demo", "lost", "华为Mate40手机",
+                    "黑色手机，带蓝色手机壳，屏幕右上角有轻微裂痕。",
+                    "一食堂二楼", 3 * 60),
+            new RefreshableSeed("mock_openid_user2", "lost", "学生证",
+                    "计算机学院学生证，姓名李四。在教学楼A栋丢失。",
+                    "教学楼A栋", 24 * 60),
+            new RefreshableSeed("mock_openid_user2", "found", "蓝色钱包",
+                    "在体育馆门口捡到蓝色钱包一个，内有现金和银行卡。",
+                    "体育馆门口", 45),
+            new RefreshableSeed("mock_openid_demo", "found", "小米充电宝",
+                    "白色充电宝，10000mAh，在图书馆一楼捡到。",
+                    "图书馆一楼", 5 * 60),
+            new RefreshableSeed("mock_openid_user2", "found", "雨伞",
+                    "深蓝色长柄雨伞，在教学楼B栋一楼大厅捡到。",
+                    "教学楼B栋", 2 * 24 * 60),
+            new RefreshableSeed("mock_openid_user2", "found", "水杯",
+                    "粉色保温杯，在教室最后一排捡到。",
+                    "教学楼C栋301", 6 * 60)
     );
 
     private final UserService userService;
@@ -206,6 +225,10 @@ public class DataInitializer implements CommandLineRunner {
      * 演示帖续期为可见状态，并把 created_at 平移到近期，保持“几分钟前／
      * 几小时前”的时间观感。已有任何有效物品时整体跳过，避免覆盖正常
      * 状态；不删除数据、不改用户，也不触碰非种子物品。
+     *
+     * <p>安全边界：每条种子先按完整文本查询，只有恰好命中 1 行且原状态为
+     * active／expired 时才按该行 ID 更新。已删除、已解决、处理中的种子，
+     * 以及用户新建的同名或重复行都保持原状。</p>
      */
     private void refreshDemoItemsIfNeeded() {
         LocalDateTime now = LocalDateTime.now();
@@ -220,22 +243,45 @@ public class DataInitializer implements CommandLineRunner {
         for (RefreshableSeed seed : REFRESHABLE_SEEDS) {
             User publisher = userService.findByOpenid(seed.publisherOpenid());
             if (publisher == null) {
+                log.info("dev 演示数据：种子“{}”的发布者不存在，跳过", seed.title());
+                continue;
+            }
+            List<Item> matches = itemMapper.selectList(new QueryWrapper<Item>()
+                    .eq("publisher_id", publisher.getId())
+                    .eq("type", seed.type())
+                    .eq("title", seed.title())
+                    .eq("description", seed.description())
+                    .eq("location_name", seed.locationName()));
+            if (matches.size() != 1) {
+                log.info("dev 演示数据：种子“{}”按完整文本命中 {} 行，跳过", seed.title(), matches.size());
+                continue;
+            }
+            Item seedItem = matches.get(0);
+            if (!REFRESHABLE_STATUSES.contains(seedItem.getStatus())) {
+                log.info("dev 演示数据：种子“{}”当前状态为 {}，保留不动",
+                        seed.title(), seedItem.getStatus());
                 continue;
             }
             UpdateWrapper<Item> update = new UpdateWrapper<>();
-            update.eq("publisher_id", publisher.getId())
-                    .eq("title", seed.title())
+            update.eq("id", seedItem.getId())
+                    .in("status", REFRESHABLE_STATUSES)
                     .set("status", "active")
                     .set("expire_at", now.plusDays(7))
                     .set("created_at", now.minusMinutes(seed.createdMinutesAgo()));
-            refreshed += itemMapper.update(null, update);
+            int updated = itemMapper.update(null, update);
+            if (updated == 1) {
+                refreshed++;
+            } else {
+                log.info("dev 演示数据：种子“{}”状态已变化，跳过更新", seed.title());
+            }
         }
         if (refreshed > 0) {
             log.info("dev 演示数据：发现页无有效物品，已刷新 {} 条原始演示帖", refreshed);
         }
     }
 
-    private record RefreshableSeed(String publisherOpenid, String title, long createdMinutesAgo) {
+    private record RefreshableSeed(String publisherOpenid, String type, String title,
+                                   String description, String locationName, long createdMinutesAgo) {
     }
 
     private User createUser(String openid, String nickname, String status, String role, String realName, String studentId) {

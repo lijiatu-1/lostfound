@@ -4,9 +4,11 @@
 
 ## 最新构建证据
 
-- 2026-12-02 完整回归：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 204 + Failsafe 6 = 210 项，0 失败／错误／跳过；重新产出 `backend/target/lost-found-1.0.0.jar`，SHA-256 `9fbae260ed9d2111e53663078d06a9350a34571d40a4ed0e2778891ee31a7b7e`。新增 dev 演示数据刷新 2 项 Testcontainers 回归。
-- 2026-12-02 dev 演示刷新：启动时发现页无有效物品，只按发布者 openid + 标题续期 7 条原始演示帖，`expire_at=now+7d`、`created_at` 平移到近期；已有任何有效物品时跳过，重复启动幂等。U盘／篮球／用户新建物品与 mock 用户不改动，`prod` 无该逻辑。隔离 MySQL 真实 HTTP 冒烟 41 步通过（登录、列表、发布、申请、批准、双方私信／已读、重新开放、结案），未发现可复现应用缺陷；本机 `example_db` 实测刷新后 7 条，U盘仍 deleted、篮球仍 resolved、用户后建的 id=10“学生证”保持过期。
-- 2026-12-02 运行状态：为重建 JAR 停止了此前遗留的 8091 `java -jar` 进程；全量构建后用新 JAR 恢复 8091，只读检查 mock 登录、发现页 7 条、我的发布 3 条、申请／会话读取正常。未改私有配置、上传文件或生产凭据。
+- 2026-12-02 完整回归（P1 修正后）：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 207 + Failsafe 6 = 213 项，0 失败／错误／跳过；重新产出 `backend/target/lost-found-1.0.0.jar`（33,530,399 字节），SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。dev 演示数据刷新共 5 项 Testcontainers 回归实际执行。
+- 2026-12-02 dev 演示刷新：启动时发现页无有效物品，只续期 7 条初始演示帖；按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active／expired 时才更新，`expire_at=now+7d`、`created_at` 平移到近期。已删除／已解决／处理中的种子、用户新建的同名异文物品及完整文本重复行均跳过；已有任何有效物品时整体跳过，重复启动幂等，`prod` 无该逻辑。隔离 MySQL 真实 HTTP 冒烟 41 步通过（登录、列表、发布、申请、批准、双方私信／已读、重新开放、结案）。
+- 2026-12-02 修正轮证据：独立验收指出的 DEF-1 已修复。新增 3 项边界回归在当前实现上先复现失败（deleted 种子被改回 active；同名异文用户物品被改回 active；完整文本重复两行均被更新），修复后 5 项全部通过；未改写 `example_db`，未部署或调用真实平台。
+- 2026-12-02 打包 JAR 隔离复检：临时 MySQL 中把三个种子置 deleted／resolved／processing（processing 附 accepted 申请与 open 会话），另插入同名异文“水杯”和完整文本重复“雨伞”行，全过期后重启 dev JAR。发现页仅 3 条（其余 4 条中 1 条被重复行跳过），非安全状态、申请／会话与用户物品均保持原样，证明修复进入最终 JAR；证据 `backend/target/fixcheck-result.log`。
+- 2026-12-02 运行状态：为重建 JAR 停止了此前遗留的 8091 `java -jar` 进程；全量构建后用新 JAR 恢复 8091，发现页 7 条 active；只读查 `example_db`：U盘 deleted、篮球 resolved、id=10 用户后建“学生证”expired，Flyway 1–4 成功。未改私有配置、上传文件或生产凭据，未写入 `example_db`。
 - 00:30 历史：对待提交源码建立独立副本，201 个文件逐一 SHA-256 相符，未复制 `.env.local`、微信工具个人配置、公开运行配置本地文件、原 `target` 或用户上传目录。该清单是本轮应用／测试改动后、本文等验收文档更新前的快照。
 - 独立副本执行 `node --test tests/*.test.mjs`：185 项通过，0 失败／跳过。
 - 独立副本执行 `mvn --offline --batch-mode -f backend/pom.xml verify`，00:33:48 成功：Surefire 202 项，Failsafe 6 项，合计 208 项，0 失败／错误／跳过。包含全新 MySQL／Flyway、实际 HTTP 与页面代码闭环、安全识图错误分类，以及新打包 JAR 的正常／拒绝启动场景。
@@ -22,7 +24,7 @@
 | 原约定要求 | 当前证据与结论 |
 | --- | --- |
 | 凭据止血、无弱默认／生产 fallback、漏配置拒启动 | 生产必填项、空白／未解析值、混合模式在连接池／迁移前拒绝，21 项提前校验与 6 项实际 JAR 测试通过。源码扫描无命中不能证明旧凭据已撤销；轮换／撤销来自用户此前确认，Git 历史重写与历史数据清理未执行。 |
-| dev／prod 分离、开发才有 mock 和演示数据、Flyway／HTTPS 配置 | `RuntimeProfileValidator`、`ProductionConfigValidator` 和生产启动集成测试通过；全新库执行 V1–V4，无演示账号／帖子，拒绝 mock。dev 启动在发现页为空时只续期 7 条原始演示帖（发布者 + 标题识别），已有有效物品则跳过，U盘／篮球／用户新物品与用户不动；`prod` 无该逻辑。真实生产 HTTPS 与微信合法域名仍待配置和现场验收。 |
+| dev／prod 分离、开发才有 mock 和演示数据、Flyway／HTTPS 配置 | `RuntimeProfileValidator`、`ProductionConfigValidator` 和生产启动集成测试通过；全新库执行 V1–V4，无演示账号／帖子，拒绝 mock。dev 启动在发现页为空时只续期 7 条初始演示帖：按发布者 + 类型 + 标题 + 描述 + 地点完整文本唯一命中且原状态为 active／expired 才更新；已删除／已解决／处理中、同名异文用户物品和重复文本行均跳过，已有有效物品整体跳过；`prod` 无该逻辑。真实生产 HTTPS 与微信合法域名仍待配置和现场验收。 |
 | active → processing → resolved，重新开放、发现过滤、详情只读 | `WorkflowIntegrationTest`、`HttpWorkflowIntegrationTest` 及真实页面代码联动覆盖寻物／招领、批准后隐藏、禁止新申请、关闭会话、重新开放产生新会话与结案只读。实际双账号真机待验收。 |
 | 移除电话联系、停止精确坐标写入／返回，旧字段不自动删除 | 实际 HTTP 与隐私测试验证拒绝旧字段和任意图片 URL，历史公开文字脱敏；旧列保留，不声称历史内容已彻底清理或既有缓存已撤回。 |
 | 申请仅提交 itemId／content、自动类型、原子批准与唯一会话 | 请求校验、JWT 权限、唯一约束、行锁、并发批准、关闭其他申请在真实 MySQL／HTTP 中通过。 |

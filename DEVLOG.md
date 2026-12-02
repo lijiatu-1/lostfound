@@ -1,10 +1,23 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-02 修正轮：dev 演示刷新 P1 边界修复
+
+- 评审指出的根因：`DataInitializer.refreshDemoItemsIfNeeded()` 仅按 `publisher_id + title` 批量更新，且未限制原状态；已删除／已解决／处理中的种子会被改回 active，同账号同名用户物品也会被一并更新，完整文本重复时还会一次改多行，造成状态与申请／会话不一致。
+- 修复（`backend/src/main/java/com/example/lostfound/config/DataInitializer.java`）：7 条种子补充 `type`、`description`、`location_name` 完整文本；每条先按发布者 + 类型 + 标题 + 描述 + 地点查询，仅当恰好命中 1 行且原状态为 `active`／`expired` 时才按该行 ID 更新，UPDATE 再次限定 `status IN ('active','expired')`。0 行、多行或其它状态记录日志并跳过；整体触发条件、7 条种子范围、幂等与 `prod` 无逻辑均保持不变。
+- 测试（`DevDemoDataRefreshIntegrationTest`，新增 3 项、共 5 项）：① 三个种子分别置 deleted／resolved／processing（处理中种子附带 accepted 申请与 open 会话），刷新后三者状态、`created_at`、会话／申请均不变，其余 4 条续期；② 同账号同标题但描述／地点不同的用户物品保持 expired 与原 `created_at`，种子本身续期；③ 完整文本重复两行时跳过该种子，其余 6 条续期。另加 `@BeforeEach` 重置隔离库，避免测试互相污染。
+- 先失败后通过证据：修复前 `mvn --offline --batch-mode -Dtest=DevDemoDataRefreshIntegrationTest test` 为 5 项中 3 失败（deleted 种子 `expected "deleted" but was "active"`；同名异文用户物品 `expected "expired" but was "active"`；重复两行均变为 active），日志 `backend/target/dev-refresh-tests-before-fix.log`；修复后同命令 5/5 通过，日志 `backend/target/dev-refresh-tests-after-fix.log`。
+- 全量复验：根目录 `node --test tests/*.test.mjs` 185 项通过；`backend` 执行 `mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 207 + Failsafe 6 = 213 项，0 失败／错误／跳过；JAR 33,530,399 字节，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。
+- 构建后用新 JAR 恢复 8091；`example_db` 只读核对仍为 7 条 active、U盘 deleted、篮球 resolved、id=10 用户后建“学生证”expired，Flyway 1–4 成功；本轮未向 `example_db` 写入测试数据。
+- 打包 JAR 隔离复检（临时 MySQL，未写 `example_db`）：首次 dev 启动生成 9 条；把 AirPods／Mate40／学生证分别置 deleted／resolved／processing（processing 附 accepted 申请与 open 会话），插入同账号同名异文“水杯”、复制一行完整文本“雨伞”，全部 active 置过期后重启。结果发现页 3 条（蓝色钱包、小米充电宝、水杯）；三条非安全状态、申请／会话保持不变；重复雨伞两行及同名异文水杯保持 expired 与原 `created_at`。证明修复已进入最终 JAR，证据 `backend/target/fixcheck-result.log`。
+- 文档与 CI：README、backend README、RELEASE_READINESS、QA 与本日志改为“完整文本唯一命中 + active/expired”的准确表述；DEPLOYMENT 更新 213 项与 JAR；API 补 `avatarUrl` 与 `AI_DAILY_LIMIT` 有效范围；CI 必跑清单加入 `DevDemoDataRefreshIntegrationTest`。
+- 依赖复核：按当前 POM 重新生成依赖树并实际查询 OSV（2026-12-02T11:24:49.551Z），130 个第三方包 0 条命中；证据 `backend/target/osv-audit-20261202.log`，已同步 DEPENDENCY_AUDIT。查询范围不含插件、JDK、数据库镜像或微信 SDK，不替代最终环境验收。
+- 未验证：真实微信登录、双账号真机、真实智谱、生产 HTTPS／图片卷／备份、最终小程序包与远端 CI；本轮未写 `example_db`、未部署、未调用真实平台。
+
 ## 2026-12-02：dev 演示数据自动刷新、隔离 MySQL 真实 HTTP 冒烟与全量复验
 
-- 新增 dev-only 启动兜底：`DataInitializer` 在发现页没有“active 且未过期”物品时，按发布者 openid + 标题识别 7 条原始演示帖（苹果AirPods Pro蓝牙耳机、华为Mate40手机、学生证、蓝色钱包、小米充电宝、雨伞、水杯），续期为 active、`expire_at=now+7d`，并把 `created_at` 平移到 25 分钟至 2 天前；存在任何有效物品时整体跳过，重复启动不再改写。U盘（已删除）、篮球（已解决）、用户后来新建的物品和 mock 用户均不匹配／不改动，不删除数据；`prod` 无任何变化。
-- 新增 `DevDemoDataRefreshIntegrationTest`（Testcontainers MySQL、`dev` profile）2 项：空发现页时只刷新 7 条种子且时间自然、U盘／篮球／非种子（含用户后建的“学生证”同题记录）保持原状态、mock 用户与角色不变；存在任何有效 active 物品时跳过；二次启动 created_at 不变。旧版没有该行为，未单独保留失败对照。
-- 用隔离 MySQL（临时容器 `example_db_e2e`，未写入用户 `example_db`）启动新 JAR 做真实 HTTP 冒烟 41 步：管理员与普通用户 mock 登录、发现页 7 条种子、发布、搜索、申请（found→claim）、重复申请 400、非发布者批准 403、批准生成会话、处理中离开发现页、双方发信与显式已读、重新开放后旧会话只读、新用户再申请并生成新会话、结案后禁止发送且历史可读。全部通过；本轮未发现可复现的应用缺陷，因此没有业务代码修复。
+- 新增 dev-only 启动兜底：`DataInitializer` 在发现页没有“active 且未过期”物品时，按当时实现（发布者 openid + 标题）识别 7 条原始演示帖（苹果AirPods Pro蓝牙耳机、华为Mate40手机、学生证、蓝色钱包、小米充电宝、雨伞、水杯），续期为 active、`expire_at=now+7d`，并把 `created_at` 平移到 25 分钟至 2 天前；存在任何有效物品时整体跳过，重复启动不再改写。U盘（已删除）、篮球（已解决）和 mock 用户不改动，不删除数据；`prod` 无任何变化。该实现未限制原状态且会命中同账号同名用户物品，已在 2026-12-02 修正轮改为完整文本唯一行 + active／expired 限制。
+- 新增 `DevDemoDataRefreshIntegrationTest`（Testcontainers MySQL、`dev` profile）2 项：空发现页时只刷新 7 条种子且时间自然、U盘／篮球／不同标题的非种子物品保持原状态、mock 用户与角色不变；存在任何有效 active 物品时跳过；二次启动 created_at 不变。当时未覆盖同名用户物品、重复文本行及 deleted／resolved／processing 种子，已在修正轮补齐。
+- 用隔离 MySQL（临时容器 `example_db_e2e`，未写入用户 `example_db`）启动新 JAR 做真实 HTTP 冒烟 41 步：管理员与普通用户 mock 登录、发现页 7 条种子、发布、搜索、申请（found→claim）、重复申请 400、非发布者批准 403、批准生成会话、处理中离开发现页、双方发信与显式已读、重新开放后旧会话只读、新用户再申请并生成新会话、结案后禁止发送且历史可读。全部通过；当轮未发现可复现应用缺陷，后续独立验收定位到同名物品边界问题，已在修正轮修复。
 - 同一隔离库重启验证自动刷新：把所有 active 物品置为过期后重启，发现页恰好恢复 7 条种子，created_at 为 25／45 分钟、3／5／6 小时、1／2 天前；U盘仍 deleted、篮球仍 resolved、两条 E2E 非种子分别保持 resolved／expired；再次重启 created_at 无变化（幂等）。随后以新 JAR 在 8091 连接本机开发库 `example_db`，按用户同意的 dev 刷新续期 7 条过期种子；U盘、篮球及用户后建的 id=10“学生证”保持原状态，只读检查 mock 登录、发现页 7 条、我的发布 3 条、申请／会话读取正常。
 - 为重建 JAR，停止了此前遗留的 8091 `java -jar` 进程（该进程锁定 target JAR）；完整构建后用新 JAR 恢复 8091，未改 `.env.local`、上传目录或业务记录。
 - 全量复验：根目录 `node --test tests/*.test.mjs` 185 项通过、0 失败；`backend` 执行 `mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 204 + Failsafe 6 = 210 项，0 失败／错误／跳过，重新产出 `backend/target/lost-found-1.0.0.jar`（SHA-256 `9fbae260ed9d2111e53663078d06a9350a34571d40a4ed0e2778891ee31a7b7e`）。本轮未改前端、未上传／部署、未调用真实微信或智谱；生产 HTTPS、真实微信登录、双账号真机与最终部署仍未验收。

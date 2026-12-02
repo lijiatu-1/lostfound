@@ -1,6 +1,6 @@
 # 后端
 
-2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：210 项通过（Surefire 204、Failsafe 6），前端 185 项通过；新增 dev 演示数据刷新 2 项 Testcontainers 回归与真实 HTTP 冒烟（隔离库，未写入用户 `example_db`）。dev 启动时若发现页无有效物品，只按发布者 openid + 标题续期 7 条原始演示帖并平移 `created_at`，已有有效物品时跳过，重复启动幂等；U盘／篮球／用户新物品与 mock 用户不改动，`prod` 无该逻辑。JAR 已重新产出，SHA-256 `9fbae260ed9d2111e53663078d06a9350a34571d40a4ed0e2778891ee31a7b7e`。以下 2026-10-16 及更早条目保留为历史。
+2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：213 项通过（Surefire 207、Failsafe 6），前端 185 项通过；dev 演示数据刷新共 5 项 Testcontainers 回归（含 P1 边界修复），另有真实 HTTP 冒烟（隔离库，未写入用户 `example_db`）。dev 启动时若发现页无有效物品，只续期 7 条初始演示帖：按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active／expired 时更新；已删除／已解决／处理中的种子、用户新建的同名异文物品和完整文本重复行都跳过。已有有效物品时整体跳过，重复启动幂等，`prod` 无该逻辑。JAR 已重新产出，SHA-256 `476fb1f4b894c225889974c49696d89ad47c92daca592593e6a5b8ac320f4ecf`。以下 2026-10-16 及更早条目保留为历史。
 
 2026-10-16 00:33 当时源码独立构建 `mvn --offline --batch-mode -f backend/pom.xml verify`：208 项通过（Surefire 202、Failsafe 6），前端 185 项通过；没有复用旧项目编译产物，但复用本机已下载依赖。智谱 429 的安全分类和白名单诊断、每日限额独立错误码新增回归通过，上游全部模拟，不证明真实识图成功。本机已将经测试的 JAR 放回 `backend/target/lost-found-1.0.0.jar` 并核对 SHA-256；IDEA 原 8091 正常重启载入同版控制器，旧图／新图和匿名权限检查通过，没有新调用智谱。生产必填配置提前检查与实际 JAR 拒启动仍通过。下面更早数字保留为历史，生产和真机门槛没有被自动放行。
 
@@ -58,4 +58,4 @@ mvn verify
 
 `PackagedApplicationIT` 在打包后通过 Maven Failsafe 执行，真正用 `java -jar` 启动刚生成的 Boot JAR，而不是测试或 IDEA classpath。子进程只使用生成的测试配置和隔离 MySQL，不继承本机项目凭据；随机端口仅监听回环地址。三个场景检查默认生产模式、迁移／无演示数据／HTTP／拒绝 mock 登录、缺失 JWT 密钥拒绝启动，以及混合 profile 先于数据库变更被拒绝。测试结束只停止自己启动的子进程与临时容器。使用 `mvn verify` 包含打包及验证阶段，不单独运行 `integration-test`。[Maven Failsafe 生命周期说明](https://maven.apache.org/surefire/maven-failsafe-plugin/usage.html)
 
-AI 识图的配置同样放在后端进程环境变量或 IDEA 的私有运行配置中：`AI_ENABLED=true`、`ZHIPU_API_KEY` 为新密钥，`ZHIPU_MODEL` 为模型标识（不填时沿用 `glm-4.6v-flash`），`AI_DAILY_LIMIT` 为每天限额（最大 5）。不要把这些值写入小程序源码。Spring Boot 不会自动读取项目根目录的 `.env.local`；使用该文件时需由启动工具显式加载，或将所需值填到 IDEA 环境变量中。改完需重启后端，真实识图仍由用户本人点击并确认后触发。
+AI 识图的配置同样放在后端进程环境变量或 IDEA 的私有运行配置中：`AI_ENABLED=true`、`ZHIPU_API_KEY` 为新密钥，`ZHIPU_MODEL` 为模型标识（不填时沿用 `glm-4.6v-flash`），`AI_DAILY_LIMIT` 为每天限额（有效范围 1–5，0 或负数会被提升为 1，大于 5 按 5 执行）。不要把这些值写入小程序源码。Spring Boot 不会自动读取项目根目录的 `.env.local`；使用该文件时需由启动工具显式加载，或将所需值填到 IDEA 环境变量中。改完需重启后端，真实识图仍由用户本人点击并确认后触发。
