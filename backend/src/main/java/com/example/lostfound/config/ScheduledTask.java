@@ -28,7 +28,8 @@ public class ScheduledTask {
             UpdateWrapper<Item> wrapper = new UpdateWrapper<>();
             wrapper.set("status", "expired")
                    .eq("status", "active")
-                   .lt("expire_at", LocalDateTime.now());
+                   .and(expiry -> expiry.le("expire_at", LocalDateTime.now())
+                           .or().isNull("expire_at"));
             int count = itemMapper.update(null, wrapper);
             if (count > 0) {
                 log.info("定时任务：已将 {} 个过期物品标记为 expired", count);

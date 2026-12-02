@@ -5,6 +5,7 @@ import com.example.lostfound.entity.User;
 import com.example.lostfound.service.MediaAssetService;
 import com.example.lostfound.service.UserService;
 import com.example.lostfound.util.JwtUtil;
+import com.example.lostfound.util.ImagePrivacy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -96,6 +97,14 @@ public class ImageController {
                 return error(HttpStatus.BAD_REQUEST, "图片像素超过限制");
             }
 
+            // Drop GPS/device/timestamp/comments and trailing data before storing
+            // or later sending an owned item asset to the vision provider.
+            content = ImagePrivacy.sanitize(content, metadata.contentType);
+            if (content.length > maxUploadBytes) {
+                return error(HttpStatus.BAD_REQUEST, "处理后的图片超过大小限制");
+            }
+            metadata = inspectImage(content);
+
             String extension = EXTENSIONS.get(metadata.contentType);
             String storageKey = normalizedPurpose + "/" + UUID.randomUUID() + "." + extension;
             Path destination = uploadRoot.resolve(storageKey).normalize();
@@ -178,7 +187,7 @@ public class ImageController {
             }
             return response.body(content);
         } catch (IOException e) {
-            return error(HttpStatus.NOT_FOUND, "图片文件不存在");
+            return error(HttpStatus.NOT_FOUND, "图片暂时无法读取，请重新上传");
         }
     }
 
@@ -201,7 +210,19 @@ public class ImageController {
             ImageReader reader = readers.next();
             try {
                 reader.setInput(input, true, true);
-                return new ImageMetadata(contentType, reader.getWidth(0), reader.getHeight(0));
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                // Bound allocation before decoding; a valid header alone is not
+                // proof that the uploaded image can actually be displayed.
+                if (width <= 0 || height <= 0 || (long) width * height > maxPixels) {
+                    throw new IllegalArgumentException("图片像素超过限制");
+                }
+                var decoded = reader.read(0);
+                if (decoded == null) throw new IllegalArgumentException("无法读取图片内容");
+                decoded.flush();
+                return new ImageMetadata(contentType, width, height);
+            } catch (IOException invalidImage) {
+                throw new IllegalArgumentException("图片文件不完整或无法解码");
             } finally {
                 reader.dispose();
             }

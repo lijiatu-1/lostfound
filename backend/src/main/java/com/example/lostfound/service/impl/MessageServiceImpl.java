@@ -5,11 +5,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.lostfound.entity.Message;
 import com.example.lostfound.mapper.MessageMapper;
 import com.example.lostfound.service.MessageService;
+import com.example.lostfound.util.ContactRedaction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class MessageServiceImpl implements MessageService {
@@ -37,6 +37,8 @@ public class MessageServiceImpl implements MessageService {
     @Override
     @Transactional
     public Message save(Message message) {
+        message.setTitle(ContactRedaction.maskPhone(message.getTitle()));
+        message.setContent(ContactRedaction.maskPhone(message.getContent()));
         if (message.getId() == null) {
             message.setCreatedAt(LocalDateTime.now());
             message.setIsRead(false);

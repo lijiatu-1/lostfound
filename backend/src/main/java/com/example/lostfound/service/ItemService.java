@@ -11,7 +11,7 @@ public interface ItemService {
 
     Page<Item> findActiveItems(String type, String category, int page, int pageSize);
 
-    Page<Item> findByPublisherId(Long publisherId, int page, int pageSize);
+    Page<Item> findByPublisherId(Long publisherId, String status, int page, int pageSize);
 
     Item save(Item item);
 
@@ -19,7 +19,7 @@ public interface ItemService {
 
     void delete(Long id);
 
-    Page<Item> search(String keyword, int page, int pageSize);
+    Page<Item> search(String keyword, String type, String category, int page, int pageSize);
 
     void updateStatus(Long id, String status);
 

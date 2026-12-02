@@ -1,7 +1,26 @@
-.page { padding: 32rpx; background: #f5f7f6; min-height: 100vh; box-sizing: border-box; }
-.title { font-size: 40rpx; font-weight: 600; margin-bottom: 30rpx; }
-.state { text-align: center; color: #777; padding: 80rpx 20rpx; }
-.card { background: #fff; border-radius: 18rpx; padding: 28rpx; margin-bottom: 22rpx; }
-.meta,.status { color: #777; font-size: 26rpx; }
-.content { margin: 18rpx 0; white-space: pre-wrap; }
-.actions { display: flex; justify-content: flex-end; gap: 16rpx; }
+.page { box-sizing: border-box; min-height: 100vh; padding: 30rpx 24rpx 80rpx; background: #f4f7f5; }
+.page-heading { padding: 8rpx 6rpx 30rpx; }
+.eyebrow { display: block; color: #2d7a67; font-size: 20rpx; font-weight: 700; letter-spacing: 3rpx; }
+.title { display: block; margin-top: 10rpx; color: #1d3d33; font-size: 38rpx; font-weight: 700; }
+.subtitle { display: block; margin-top: 10rpx; color: #738a7d; font-size: 24rpx; line-height: 1.5; }
+.state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 270rpx; padding: 24rpx; border-radius: 24rpx; background: #fff; color: #7b9184; font-size: 25rpx; text-align: center; }
+.item-state-banner { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 18rpx; padding: 20rpx 24rpx; border-radius: 16rpx; background: #fff1db; color: #805a2e; font-size: 24rpx; line-height: 1.5; }
+.item-state-retry { flex-shrink: 0; min-height: 68rpx; margin: 0; padding: 0 18rpx; border: 0; border-radius: 12rpx; background: #fff; color: #805a2e; font-size: 24rpx; line-height: 68rpx; }
+.retry-btn { margin-top: 22rpx; background: #1b7462; color: #fff; border-radius: 16rpx; font-size: 25rpx; }
+.card { margin-bottom: 18rpx; padding: 27rpx; border-radius: 24rpx; background: #fff; box-shadow: 0 5rpx 20rpx rgba(25,65,53,.055); }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.kind { padding: 7rpx 14rpx; border-radius: 9rpx; font-size: 24rpx; font-weight: 700; }
+.kind-claim { background: #fff0e7; color: #ae5e41; }
+.kind-clue { background: #e7f3eb; color: #21745b; }
+.meta { color: #617a6b; font-size: 24rpx; }
+.item-title { display: block; overflow: hidden; margin-top: 20rpx; color: #203f34; font-size: 29rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.applicant-name { display: block; margin-top: 8rpx; color: #5d7668; font-size: 24rpx; }
+.content { margin: 18rpx 0; color: #2c473a; font-size: 27rpx; line-height: 1.6; white-space: pre-wrap; }
+.status { padding-top: 15rpx; border-top: 1rpx solid #edf2ed; color: #607767; font-size: 24rpx; }
+.actions { display: flex; gap: 12rpx; margin-top: 22rpx; }
+.action-button { flex: 1; height: 88rpx; margin: 0; border: 0; border-radius: 15rpx; font-size: 26rpx; line-height: 88rpx; }
+.action-reject { background: #f1f4f0; color: #687e70; }
+.action-accept { background: #1b7561; color: #fff; }
+.pending-unavailable { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; margin-top: 20rpx; color: #856748; font-size: 24rpx; line-height: 1.5; }
+.renew-link { min-height: 72rpx; margin: 0; padding: 0 20rpx; border: 0; border-radius: 12rpx; background: #fff1db; color: #805a2e; font-size: 24rpx; line-height: 72rpx; }
+.chat-link { width: 100%; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 15rpx; background: #e8f4ec; color: #1d7058; font-size: 26rpx; line-height: 88rpx; }

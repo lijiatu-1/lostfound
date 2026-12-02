@@ -10,6 +10,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Scan current source for secrets
         run: docker run --rm -v "${{ github.workspace }}:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.2 dir /repo --redact
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check mini-program JavaScript syntax
+        run: |
+          find . -path './backend' -prune -o -name '*.js' -print0 | xargs -0 -r -n1 node --check
+      - name: Test mini-program request session behavior
+        run: node --test tests/*.test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,8 +27,27 @@ jobs:
       - name: Verify with MySQL Testcontainers and Flyway
         working-directory: backend
         run: mvn --batch-mode verify
+      - name: Resolve actual dependency versions for audit
+        working-directory: backend
+        run: mvn --batch-mode org.apache.maven.plugins:maven-dependency-plugin:3.6.1:tree '-DoutputFile=target/dependency-audit-tree.txt'
+      - name: Check resolved Maven dependencies against OSV
+        run: node scripts/audit-maven-dependencies.mjs backend/target/dependency-audit-tree.txt
       - name: Require integration tests to run
         working-directory: backend
         run: |
-          test -f target/surefire-reports/TEST-com.example.lostfound.WorkflowIntegrationTest.xml
-          ! grep -qE 'skipped="[1-9][0-9]*"' target/surefire-reports/TEST-com.example.lostfound.WorkflowIntegrationTest.xml
+          for suite in WorkflowIntegrationTest ProductionStartupIntegrationTest HttpWorkflowIntegrationTest AiHttpIntegrationTest; do
+            report="target/surefire-reports/TEST-com.example.lostfound.${suite}.xml"
+            test -f "$report"
+            grep -qE 'tests="[1-9][0-9]*"' "$report"
+            if grep -qE 'skipped="[1-9][0-9]*"' "$report"; then
+              echo "Integration suite was skipped: ${suite}"
+              exit 1
+            fi
+          done
+          report="target/failsafe-reports/TEST-com.example.lostfound.PackagedApplicationIT.xml"
+          test -f "$report"
+          grep -qE 'tests="[1-9][0-9]*"' "$report"
+          if grep -qE 'skipped="[1-9][0-9]*"' "$report"; then
+            echo "Packaged application integration suite was skipped"
+            exit 1
+          fi

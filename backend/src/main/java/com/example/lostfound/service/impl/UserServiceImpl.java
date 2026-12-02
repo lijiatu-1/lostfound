@@ -23,6 +23,11 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public User findByStudentId(String studentId) {
+        return userMapper.findByStudentId(studentId);
+    }
+
+    @Override
     public User findById(Long id) {
         return userMapper.selectById(id);
     }
@@ -66,6 +71,12 @@ public class UserServiceImpl implements UserService {
             user.setUpdatedAt(LocalDateTime.now());
             userMapper.updateById(user);
         }
+    }
+
+    @Override
+    @Transactional
+    public void clearCertificationIdentity(Long id) {
+        userMapper.clearCertificationIdentity(id);
     }
 
     @Override

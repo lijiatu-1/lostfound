@@ -2,41 +2,47 @@ package com.example.lostfound;
 
 import com.example.lostfound.entity.Item;
 import com.example.lostfound.entity.User;
+import com.example.lostfound.config.ScheduledTask;
 import com.example.lostfound.mapper.ItemMapper;
 import com.example.lostfound.mapper.UserMapper;
 import com.example.lostfound.service.AiUsageService;
 import com.example.lostfound.util.JwtUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.LocalDateTime;
-import java.util.Base64;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
+@ActiveProfiles("prod")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Testcontainers(disabledWithoutDocker = true)
 class WorkflowIntegrationTest {
     @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0");
+    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.0");
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry properties) {
@@ -45,9 +51,9 @@ class WorkflowIntegrationTest {
         properties.add("spring.datasource.password", MYSQL::getPassword);
         properties.add("jwt.secret", () -> "test-only-signing-secret-at-least-thirty-two-chars");
         properties.add("wechat.appid", () -> "test-appid");
-        properties.add("wechat.secret", () -> "");
-        properties.add("app.public-api-base-url", () -> "https://api.example.test/api");
-        properties.add("media.upload-dir", () -> "target/test-media");
+        properties.add("wechat.secret", () -> "test-only-wechat-secret");
+        properties.add("app.public-api-base-url", () -> "https://api.school.edu/api");
+        properties.add("media.upload-dir", () -> Path.of("target/test-media").toAbsolutePath().toString());
     }
 
     @Autowired MockMvc mvc;
@@ -56,11 +62,75 @@ class WorkflowIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtUtil jwt;
     @Autowired AiUsageService aiUsage;
+    @Autowired ScheduledTask scheduledTask;
+
+    @Test
+    void expiryTaskAlsoHandlesLegacyActiveItemsWithoutAnExpiryDate() {
+        User publisher = user("authorized");
+        Item legacy = item(publisher, "lost");
+        jdbc.update("UPDATE items SET expire_at = NULL WHERE id = ?", legacy.getId());
+
+        scheduledTask.expireItems();
+
+        assertThat(items.selectById(legacy.getId()).getStatus()).isEqualTo("expired");
+    }
+
+    @Test
+    void myPostFiltersUseActualExpiryBeforeTheScheduledStatusUpdate() throws Exception {
+        User publisher = user("authorized");
+        Item activeExpired = item(publisher, "lost");
+        Item activeFresh = item(publisher, "found");
+        Item storedExpired = item(publisher, "lost");
+        Item processingExpired = item(publisher, "found");
+        var past = java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(2));
+        jdbc.update("UPDATE items SET expire_at = ? WHERE id IN (?, ?, ?)", past,
+                activeExpired.getId(), storedExpired.getId(), processingExpired.getId());
+        jdbc.update("UPDATE items SET status = 'expired' WHERE id = ?", storedExpired.getId());
+        jdbc.update("UPDATE items SET status = 'processing' WHERE id = ?", processingExpired.getId());
+
+        var mapper = new tools.jackson.databind.json.JsonMapper();
+        var expired = mapper.readTree(mvc.perform(get("/api/items/my?status=expired")
+                .header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<Long> expiredIds = new ArrayList<>();
+        expired.path("items").forEach(row -> expiredIds.add(row.path("id").asLong()));
+        assertThat(expiredIds).containsExactlyInAnyOrder(activeExpired.getId(), storedExpired.getId());
+        assertThat(expired.path("total").asLong()).isEqualTo(2);
+
+        var active = mapper.readTree(mvc.perform(get("/api/items/my?status=active")
+                .header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(active.path("total").asLong()).isEqualTo(1);
+        assertThat(active.path("items").get(0).path("id").asLong()).isEqualTo(activeFresh.getId());
+    }
+
+    @Test
+    void concurrentAiUsageNeverExceedsDailyLimit() throws Exception {
+        User owner = user("authorized");
+        CountDownLatch start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(10);
+        try {
+            var attempts = IntStream.range(0, 10).mapToObj(ignored -> pool.submit(() -> {
+                start.await();
+                return aiUsage.tryConsume(owner.getId());
+            })).toList();
+            start.countDown();
+            int accepted = 0;
+            for (var attempt : attempts) {
+                if (attempt.get(30, TimeUnit.SECONDS)) accepted++;
+            }
+            assertThat(accepted).isEqualTo(5);
+            assertThat(jdbc.queryForObject("SELECT request_count FROM ai_usage WHERE user_id = ?",
+                    Integer.class, owner.getId())).isEqualTo(5);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 
     @Test
     void migrationAndApprovalChatClosure() throws Exception {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class))
-                .isGreaterThanOrEqualTo(3);
+                .isGreaterThanOrEqualTo(4);
         User publisher = user("authorized");
         User first = user("authorized");
         User second = user("authorized");
@@ -76,12 +146,34 @@ class WorkflowIntegrationTest {
                 .contentType("application/json")
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"有物品特征\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long firstId = new com.fasterxml.jackson.databind.ObjectMapper()
+        long firstId = new tools.jackson.databind.json.JsonMapper()
                 .readTree(firstBody).path("application").path("id").asLong();
         mvc.perform(post("/api/applications").header("Authorization", bearer(second))
                 .contentType("application/json")
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"另一项特征\"}"))
                 .andExpect(status().isOk());
+        mvc.perform(get("/api/applications/item/" + item.getId())
+                .header("Authorization", bearer(first)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/applications/item/" + item.getId())
+                .header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].itemTitle").value(item.getTitle()))
+                .andExpect(jsonPath("$[0].applicantName").value("Test"));
+        mvc.perform(get("/api/applications/my/item/" + item.getId()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/applications/my/item/" + item.getId())
+                .header("Authorization", bearer(first)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.application.id").value(firstId))
+                .andExpect(jsonPath("$.application.applicantId").value(first.getId()));
+        mvc.perform(get("/api/applications/my").header("Authorization", bearer(first)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].itemTitle").value(item.getTitle()));
+        mvc.perform(get("/api/applications/my/item/" + item.getId())
+                .header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.application").value(org.hamcrest.Matchers.nullValue()));
         mvc.perform(post("/api/applications").header("Authorization", bearer(first))
                 .contentType("application/json")
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"重复\"}"))
@@ -92,7 +184,7 @@ class WorkflowIntegrationTest {
                 .content("{\"action\":\"accept\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.conversationId").isNumber())
                 .andReturn().getResponse().getContentAsString();
-        long conversationId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(handled)
+        long conversationId = new tools.jackson.databind.json.JsonMapper().readTree(handled)
                 .path("conversationId").asLong();
         assertThat(jdbc.queryForObject("SELECT status FROM items WHERE id = ?", String.class, item.getId()))
                 .isEqualTo("processing");
@@ -106,12 +198,42 @@ class WorkflowIntegrationTest {
                 .contentType("application/json")
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"再申请\"}"))
                 .andExpect(status().isConflict());
-        mvc.perform(post("/api/conversations/" + conversationId + "/messages")
+        String firstMessage = mvc.perform(post("/api/conversations/" + conversationId + "/messages")
                 .header("Authorization", bearer(first)).contentType("application/json")
                 .content("{\"content\":\"我们在校门口见\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long firstMessageId = new tools.jackson.databind.json.JsonMapper().readTree(firstMessage)
+                .path("message").path("id").asLong();
+        String secondMessage = mvc.perform(post("/api/conversations/" + conversationId + "/messages")
+                .header("Authorization", bearer(publisher)).contentType("application/json")
+                .content("{\"content\":\"好的，我会带上物品\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long secondMessageId = new tools.jackson.databind.json.JsonMapper().readTree(secondMessage)
+                .path("message").path("id").asLong();
+        mvc.perform(post("/api/conversations/" + conversationId + "/messages")
+                .header("Authorization", bearer(first)).contentType("application/json")
+                .content("{\"content\":\"稍后见\"}"))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/conversations/" + conversationId + "/messages")
+                .param("limit", "2").header("Authorization", bearer(first)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.messages.length()").value(2))
+                .andExpect(jsonPath("$.messages[0].id").value(secondMessageId));
+        mvc.perform(get("/api/conversations/" + conversationId + "/messages")
+                .param("limit", "2").param("beforeId", String.valueOf(secondMessageId))
+                .header("Authorization", bearer(first)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.messages.length()").value(1))
+                .andExpect(jsonPath("$.messages[0].id").value(firstMessageId));
+        mvc.perform(get("/api/conversations/" + conversationId + "/messages")
                 .header("Authorization", bearer(second))).andExpect(status().isForbidden());
+        // Replying is not proof that either incoming message was displayed.
+        mvc.perform(get("/api/messages/count").header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.conversationCount").value(2));
+        mvc.perform(post("/api/conversations/" + conversationId + "/read")
+                .header("Authorization", bearer(publisher)).contentType("application/json")
+                .content("{\"messageId\":" + firstMessageId + "}"))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/messages/count").header("Authorization", bearer(publisher)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.conversationCount").value(1));
         mvc.perform(post("/api/items/" + item.getId() + "/resolve")
@@ -122,6 +244,68 @@ class WorkflowIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(get("/api/conversations/" + conversationId + "/messages")
                 .header("Authorization", bearer(first))).andExpect(status().isOk());
+    }
+
+    @Test
+    void conversationListMovesAnOldConversationToTheTopAfterANewMessage() throws Exception {
+        User publisher = user("authorized");
+        User applicant = user("authorized");
+        Item olderItem = item(publisher, "found");
+        Item newerItem = item(publisher, "found");
+        long olderConversationId = acceptApplication(submit(olderItem, applicant), publisher);
+        long newerConversationId = acceptApplication(submit(newerItem, applicant), publisher);
+        jdbc.update("UPDATE conversations SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.valueOf(LocalDateTime.now().minusDays(2)), olderConversationId);
+        jdbc.update("UPDATE conversations SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.valueOf(LocalDateTime.now().minusDays(1)), newerConversationId);
+
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations[0].id").value(newerConversationId));
+
+        mvc.perform(post("/api/conversations/" + olderConversationId + "/messages")
+                .header("Authorization", bearer(applicant)).contentType("application/json")
+                .content("{\"content\":\"找到了新的物品线索\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations[0].id").value(olderConversationId))
+                .andExpect(jsonPath("$.conversations[0].lastActivityAt").exists());
+    }
+
+    @Test
+    void conversationListShowsUnreadMessagesOnlyToTheReceivingParticipant() throws Exception {
+        User publisher = user("authorized");
+        User applicant = user("authorized");
+        User outsider = user("authorized");
+        Item item = item(publisher, "found");
+        long conversationId = acceptApplication(submit(item, applicant), publisher);
+
+        String sent = mvc.perform(post("/api/conversations/" + conversationId + "/messages")
+                        .header("Authorization", bearer(publisher)).contentType("application/json")
+                        .content("{\"content\":\"我已找到物品\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long messageId = new tools.jackson.databind.json.JsonMapper().readTree(sent)
+                .path("message").path("id").asLong();
+
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations[0].unreadCount").value(1));
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations[0].unreadCount").value(0));
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(outsider)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations.length()").value(0));
+
+        mvc.perform(post("/api/conversations/" + conversationId + "/read")
+                        .header("Authorization", bearer(applicant)).contentType("application/json")
+                        .content("{\"messageId\":" + messageId + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/conversations").header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversations[0].unreadCount").value(0));
     }
 
     @Test
@@ -144,6 +328,211 @@ class WorkflowIntegrationTest {
                         + "\"description\":\"有明显划痕\",\"locationName\":\"北校区\","
                         + "\"locationLat\":31.2,\"locationLng\":121.5}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void expiredItemRejectsCommentsBeforeScheduledStatusUpdate() throws Exception {
+        User publisher = user("authorized");
+        User commenter = user("authorized");
+        Item item = item(publisher, "lost");
+        jdbc.update("UPDATE items SET expire_at = ? WHERE id = ?",
+                java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), item.getId());
+
+        mvc.perform(post("/api/comments").header("Authorization", bearer(commenter))
+                .contentType("application/json")
+                .content("{\"itemId\":" + item.getId() + ",\"content\":\"我看见蓝色水杯\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void expiredPostsRequireRenewalBeforeEditingOrHandlingOldApplicationsButCanBeResolved() throws Exception {
+        User publisher = user("authorized");
+        User applicant = user("authorized");
+        Item item = item(publisher, "lost");
+        long applicationId = submit(item, applicant);
+        jdbc.update("UPDATE items SET expire_at = ? WHERE id = ?",
+                java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(2)), item.getId());
+
+        mvc.perform(post("/api/applications/" + applicationId + "/handle")
+                .header("Authorization", bearer(publisher)).contentType("application/json")
+                .content("{\"action\":\"accept\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("物品已过期，请先延期后处理申请"));
+        mvc.perform(put("/api/items/" + item.getId()).header("Authorization", bearer(publisher))
+                .contentType("application/json").content("{}"))
+                .andExpect(status().isConflict());
+        assertThat(items.selectById(item.getId()).getStatus()).isEqualTo("active");
+
+        mvc.perform(post("/api/items/" + item.getId() + "/renew")
+                .header("Authorization", bearer(publisher))).andExpect(status().isOk());
+        acceptApplication(applicationId, publisher);
+        assertThat(items.selectById(item.getId()).getStatus()).isEqualTo("processing");
+
+        Item storedExpired = item(publisher, "found");
+        jdbc.update("UPDATE items SET status = 'expired' WHERE id = ?", storedExpired.getId());
+        mvc.perform(post("/api/items/" + storedExpired.getId() + "/resolve")
+                .header("Authorization", bearer(publisher))).andExpect(status().isOk());
+        assertThat(items.selectById(storedExpired.getId()).getStatus()).isEqualTo("resolved");
+    }
+
+    @Test
+    void publisherCanReadClosedApplicationHistoryAfterSoftDeletingAnItem() throws Exception {
+        User publisher = user("authorized");
+        User applicant = user("authorized");
+        Item item = item(publisher, "found");
+        long applicationId = submit(item, applicant);
+
+        mvc.perform(delete("/api/items/" + item.getId())
+                .header("Authorization", bearer(publisher))).andExpect(status().isOk());
+        mvc.perform(get("/api/items/" + item.getId())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/applications/item/" + item.getId())
+                .header("Authorization", bearer(publisher)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(applicationId))
+                .andExpect(jsonPath("$[0].status").value("closed"));
+        mvc.perform(get("/api/applications/item/" + item.getId())
+                .header("Authorization", bearer(applicant))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/applications/my")
+                .header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(applicationId))
+                .andExpect(jsonPath("$[0].itemRemoved").value(true));
+    }
+
+    @Test
+    void malformedApplicationBodiesReturnClientErrorsWithoutCreatingRecords() throws Exception {
+        User applicant = user("authorized");
+        for (String payload : List.of("{invalid-json", "null", "[]")) {
+            mvc.perform(post("/api/applications")
+                    .header("Authorization", bearer(applicant))
+                    .contentType("application/json")
+                    .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+        mvc.perform(post("/api/applications")
+                .header("Authorization", bearer(applicant))
+                .contentType("text/plain")
+                .content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(get("/api/items/search"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/items/not-a-number")
+                .header("Authorization", bearer(applicant)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/applications")
+                .header("Authorization", bearer(applicant)))
+                .andExpect(status().isMethodNotAllowed());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM applications WHERE applicant_id = ?",
+                Integer.class, applicant.getId())).isZero();
+    }
+
+    @Test
+    void publicCommentRejectsMalformedFieldsAndProcessingItems() throws Exception {
+        User publisher = user("authorized");
+        User applicant = user("authorized");
+        User commenter = user("authorized");
+        Item item = item(publisher, "lost");
+        String commentUrl = "/api/comments";
+        String auth = bearer(commenter);
+
+        mvc.perform(post(commentUrl).header("Authorization", auth).contentType("application/json")
+                .content("{\"itemId\":\"" + item.getId() + "\",\"content\":\"线索\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(commentUrl).header("Authorization", auth).contentType("application/json")
+                .content("{\"itemId\":" + item.getId() + ",\"content\":42}"))
+                .andExpect(status().isBadRequest());
+
+        acceptApplication(submit(item, applicant), publisher);
+        mvc.perform(post(commentUrl).header("Authorization", auth).contentType("application/json")
+                .content("{\"itemId\":" + item.getId() + ",\"content\":\"我看见它了\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM comments WHERE item_id = ?", Integer.class,
+                item.getId())).isZero();
+    }
+
+    @Test
+    void rejectedCertificationClearsUserIdentityAndResubmissionClearsReview() throws Exception {
+        User reviewer = user("authorized");
+        jdbc.update("UPDATE users SET role = 'admin' WHERE id = ?", reviewer.getId());
+        User applicant = user("unauthorized");
+        byte[] png = com.example.lostfound.util.TestImages.png();
+        String uploaded = mvc.perform(multipart("/api/assets").file(new MockMultipartFile(
+                "file", "card.png", "image/png", png)).param("purpose", "certification")
+                .header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long assetId = new tools.jackson.databind.json.JsonMapper()
+                .readTree(uploaded).path("assetId").asLong();
+
+        mvc.perform(post("/api/auth/certification").header("Authorization", bearer(applicant))
+                .contentType("application/json")
+                .content("{\"realName\":\"张同学\",\"studentId\":\"20260001\","
+                        + "\"cardPhotoAssetId\":\"" + assetId + "\"}"))
+                .andExpect(status().isOk());
+        Long certId = jdbc.queryForObject("SELECT id FROM certifications WHERE user_id = ?",
+                Long.class, applicant.getId());
+        mvc.perform(post("/api/auth/certification/" + certId + "/review")
+                .header("Authorization", bearer(reviewer)).contentType("application/json")
+                .content("{\"action\":\"reject\",\"reviewMsg\":\"照片模糊\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT real_name FROM users WHERE id = ?",
+                String.class, applicant.getId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT student_id FROM users WHERE id = ?",
+                String.class, applicant.getId())).isNull();
+        mvc.perform(post("/api/auth/certification/" + certId + "/review")
+                .header("Authorization", bearer(reviewer)).contentType("application/json")
+                .content("{\"action\":\"accept\"}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/auth/certification").header("Authorization", bearer(applicant))
+                .contentType("application/json")
+                .content("{\"realName\":\"张同学\",\"studentId\":\"20260002\","
+                        + "\"cardPhotoAssetId\":\"" + assetId + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT status FROM certifications WHERE id = ?",
+                String.class, certId)).isEqualTo("pending");
+        assertThat(jdbc.queryForObject("SELECT reviewer_id FROM certifications WHERE id = ?",
+                Long.class, certId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT review_msg FROM certifications WHERE id = ?",
+                String.class, certId)).isNull();
+
+        mvc.perform(post("/api/auth/certification/" + certId + "/review")
+                .header("Authorization", bearer(reviewer)).contentType("application/json")
+                .content("{\"action\":\"accept\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id = ?",
+                String.class, applicant.getId())).isEqualTo("authorized");
+        mvc.perform(post("/api/auth/certification").header("Authorization", bearer(applicant))
+                .contentType("application/json")
+                .content("{\"realName\":\"张同学\",\"studentId\":\"20260002\","
+                        + "\"cardPhotoAssetId\":\"" + assetId + "\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void studentIdIsReservedForOnlyOneAccount() throws Exception {
+        User holder = user("authorized");
+        User applicant = user("unauthorized");
+        String studentId = "S" + UUID.randomUUID().toString().substring(0, 12);
+        jdbc.update("UPDATE users SET student_id = ? WHERE id = ?", studentId, holder.getId());
+        byte[] png = com.example.lostfound.util.TestImages.png();
+        String uploaded = mvc.perform(multipart("/api/assets").file(new MockMultipartFile(
+                "file", "card.png", "image/png", png)).param("purpose", "certification")
+                .header("Authorization", bearer(applicant)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long assetId = new tools.jackson.databind.json.JsonMapper()
+                .readTree(uploaded).path("assetId").asLong();
+
+        mvc.perform(post("/api/auth/certification").header("Authorization", bearer(applicant))
+                .contentType("application/json")
+                .content("{\"realName\":\"李同学\",\"studentId\":\"" + studentId + "\","
+                        + "\"cardPhotoAssetId\":\"" + assetId + "\"}"))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM certifications WHERE user_id = ?",
+                Integer.class, applicant.getId())).isZero();
+        assertThatThrownBy(() -> jdbc.update("UPDATE users SET student_id = ? WHERE id = ?",
+                studentId, applicant.getId()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     @Test
@@ -201,7 +590,7 @@ class WorkflowIntegrationTest {
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"我见过它\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.application.type").value("help"))
                 .andReturn().getResponse().getContentAsString();
-        long id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(application)
+        long id = new tools.jackson.databind.json.JsonMapper().readTree(application)
                 .path("application").path("id").asLong();
         mvc.perform(post("/api/applications/" + id + "/handle").header("Authorization", bearer(publisher))
                 .contentType("application/json").content("{\"action\":\"accept\"}"))
@@ -223,8 +612,7 @@ class WorkflowIntegrationTest {
         User owner = user("authorized");
         User stranger = user("authorized");
         User unverified = user("unauthorized");
-        byte[] png = Base64.getDecoder().decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        byte[] png = com.example.lostfound.util.TestImages.png();
         mvc.perform(multipart("/api/assets").file(new MockMultipartFile(
                 "file", "item.png", "image/png", png)).param("purpose", "item")
                 .header("Authorization", bearer(unverified)))
@@ -233,7 +621,7 @@ class WorkflowIntegrationTest {
                 "file", "card.png", "image/png", png)).param("purpose", "certification")
                 .header("Authorization", bearer(owner)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long assetId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(uploaded).path("assetId").asLong();
+        long assetId = new tools.jackson.databind.json.JsonMapper().readTree(uploaded).path("assetId").asLong();
         mvc.perform(get("/api/assets/" + assetId + "/content")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/assets/" + assetId + "/content").header("Authorization", bearer(stranger)))
                 .andExpect(status().isForbidden());
@@ -254,7 +642,7 @@ class WorkflowIntegrationTest {
                 "file", "item.png", "image/png", png)).param("purpose", "item")
                 .header("Authorization", bearer(owner)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long itemAssetId = new com.fasterxml.jackson.databind.ObjectMapper()
+        long itemAssetId = new tools.jackson.databind.json.JsonMapper()
                 .readTree(itemUpload).path("assetId").asLong();
         mvc.perform(post("/api/ai/recognize").header("Authorization", bearer(stranger))
                 .contentType("application/json").content("{\"assetId\":" + itemAssetId + "}"))
@@ -302,7 +690,15 @@ class WorkflowIntegrationTest {
                 .contentType("application/json")
                 .content("{\"itemId\":" + item.getId() + ",\"content\":\"我的物品\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(result).path("application").path("id").asLong();
+        return new tools.jackson.databind.json.JsonMapper().readTree(result).path("application").path("id").asLong();
+    }
+
+    private long acceptApplication(long applicationId, User publisher) throws Exception {
+        String result = mvc.perform(post("/api/applications/" + applicationId + "/handle")
+                .header("Authorization", bearer(publisher)).contentType("application/json")
+                .content("{\"action\":\"accept\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return new tools.jackson.databind.json.JsonMapper().readTree(result).path("conversationId").asLong();
     }
 
     private User user(String status) {
@@ -316,13 +712,12 @@ class WorkflowIntegrationTest {
     }
 
     private long uploadItemAsset(User owner) throws Exception {
-        byte[] png = Base64.getDecoder().decode(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        byte[] png = com.example.lostfound.util.TestImages.png();
         String uploaded = mvc.perform(multipart("/api/assets").file(new MockMultipartFile(
                 "file", "item.png", "image/png", png)).param("purpose", "item")
                 .header("Authorization", bearer(owner)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(uploaded).path("assetId").asLong();
+        return new tools.jackson.databind.json.JsonMapper().readTree(uploaded).path("assetId").asLong();
     }
 
     private Item item(User publisher, String type) {

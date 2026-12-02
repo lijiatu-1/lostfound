@@ -35,4 +35,13 @@ public class Application {
 
     @TableField("created_at")
     private LocalDateTime createdAt;
+
+    @TableField(exist = false)
+    private String itemTitle;
+
+    @TableField(exist = false)
+    private Boolean itemRemoved;
+
+    @TableField(exist = false)
+    private String applicantName;
 }

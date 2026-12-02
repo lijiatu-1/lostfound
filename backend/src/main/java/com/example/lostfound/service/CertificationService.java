@@ -8,9 +8,13 @@ public interface CertificationService {
 
     Certification findById(Long id);
 
+    Certification lockById(Long id);
+
     Certification save(Certification certification);
 
     Certification update(Certification certification);
+
+    void resubmit(Long id, String realName, String studentId, String cardPhoto);
 
     void updateStatus(Long id, String status, Long reviewerId, String reviewMsg);
 

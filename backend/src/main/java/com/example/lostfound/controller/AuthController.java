@@ -6,13 +6,14 @@ import com.example.lostfound.service.CertificationService;
 import com.example.lostfound.service.MessageService;
 import com.example.lostfound.service.MediaAssetService;
 import com.example.lostfound.service.UserService;
+import com.example.lostfound.service.WechatSessionClient;
 import com.example.lostfound.util.JwtUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,28 +23,25 @@ import java.util.Map;
 public class AuthController {
 
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+    private static final java.util.regex.Pattern PUBLIC_PHONE =
+            java.util.regex.Pattern.compile("(?<![0-9])1[3-9](?:[\\s-]?[0-9]){9}(?![0-9])");
 
     private final UserService userService;
     private final MessageService messageService;
     private final CertificationService certificationService;
     private final JwtUtil jwtUtil;
     private final MediaAssetService mediaAssets;
-    private final RestTemplate restTemplate = new RestTemplate();
-
-    @Value("${wechat.appid}")
-    private String wechatAppid;
-
-    @Value("${wechat.secret}")
-    private String wechatSecret;
+    private final WechatSessionClient wechatSessionClient;
 
     public AuthController(UserService userService, MessageService messageService,
                           CertificationService certificationService, JwtUtil jwtUtil,
-                          MediaAssetService mediaAssets) {
+                          MediaAssetService mediaAssets, WechatSessionClient wechatSessionClient) {
         this.userService = userService;
         this.messageService = messageService;
         this.certificationService = certificationService;
         this.jwtUtil = jwtUtil;
         this.mediaAssets = mediaAssets;
+        this.wechatSessionClient = wechatSessionClient;
     }
 
     @PostMapping("/login")
@@ -101,81 +99,49 @@ public class AuthController {
 
     private String exchangeCodeForOpenid(String code) {
         // 开发模式：仅 dev 环境允许 mock_ 前缀的 code，防止生产环境被冒充
-        if (code.startsWith("mock_") && "dev".equals(activeProfile)) {
-            System.out.println("[开发模式] 使用 mock openid: " + code);
-            return code;
+        if (code.startsWith("mock_")) {
+            return "dev".equals(activeProfile) ? code : null;
         }
-
-        if (wechatAppid == null || wechatAppid.isBlank()
-                || wechatSecret == null || wechatSecret.isBlank()) {
-            return null;
-        }
-
-        try {
-            String url = "https://api.weixin.qq.com/sns/jscode2session"
-                    + "?appid=" + wechatAppid
-                    + "&secret=" + wechatSecret
-                    + "&js_code=" + java.net.URLEncoder.encode(code, java.nio.charset.StandardCharsets.UTF_8)
-                    + "&grant_type=authorization_code";
-
-            String response = restTemplate.getForObject(url, String.class);
-
-            // 微信返回的是 text/plain，需手动解析
-            if (response != null) {
-                // 简单解析 JSON：{"openid":"xxx","session_key":"yyy"}
-                int openidIdx = response.indexOf("\"openid\"");
-                if (openidIdx >= 0) {
-                    int colonIdx = response.indexOf(':', openidIdx);
-                    int quoteStart = response.indexOf('"', colonIdx + 1);
-                    int quoteEnd = response.indexOf('"', quoteStart + 1);
-                    if (quoteStart >= 0 && quoteEnd > quoteStart) {
-                        return response.substring(quoteStart + 1, quoteEnd);
-                    }
-                }
-                // 检查是否有错误
-                if (response.contains("\"errcode\"")) {
-                    log.warn("微信登录返回错误码");
-                }
-            }
-            return null;
-        } catch (Exception e) {
-            log.error("调用微信接口失败", e);
-            return null;
-        }
+        return wechatSessionClient.exchangeCodeForOpenid(code);
     }
 
     @GetMapping("/user")
     public ResponseEntity<Map<String, Object>> getUser(
             @RequestHeader("Authorization") String token) {
+        Long userId;
         try {
-            Long userId = jwtUtil.getUserIdFromToken(jwtUtil.extractToken(token));
-            User user = userService.findById(userId);
-            if (user == null) {
-                Map<String, Object> error = new HashMap<>();
-                error.put("success", false);
-                error.put("message", "用户不存在");
-                return ResponseEntity.status(404).body(error);
-            }
-            Map<String, Object> response = new HashMap<>();
-            response.put("id", user.getId());
-            response.put("nickname", user.getNickname());
-            response.put("avatarUrl", user.getAvatarUrl());
-            response.put("status", user.getStatus());
-            response.put("role", user.getRole());
-            response.put("realName", user.getRealName());
-            response.put("studentId", user.getStudentId());
-            response.put("createdAt", user.getCreatedAt());
-            return ResponseEntity.ok(response);
+            userId = jwtUtil.getUserIdFromToken(jwtUtil.extractToken(token));
         } catch (Exception e) {
-            log.error("获取用户信息失败", e);
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
             error.put("message", "Token无效");
             return ResponseEntity.status(401).body(error);
         }
+        User user = userService.findById(userId);
+        if (user == null) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("success", false);
+            error.put("message", "用户不存在");
+            return ResponseEntity.status(404).body(error);
+        }
+        java.util.List<Certification> existing = certificationService.findByUserId(userId);
+        String certificationStatus = existing == null || existing.isEmpty()
+                ? "none" : existing.get(0).getStatus();
+        Map<String, Object> response = new HashMap<>();
+        response.put("id", user.getId());
+        response.put("nickname", user.getNickname());
+        response.put("avatarUrl", user.getAvatarUrl());
+        response.put("status", user.getStatus());
+        response.put("role", user.getRole());
+        response.put("realName", user.getRealName());
+        response.put("studentId", user.getStudentId());
+        response.put("certificationStatus", certificationStatus);
+        response.put("createdAt", user.getCreatedAt());
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/certification")
+    @Transactional
     public ResponseEntity<Map<String, Object>> submitCertification(
             @RequestHeader("Authorization") String token,
             @RequestBody Map<String, String> request) {
@@ -194,8 +160,18 @@ public class AuthController {
                 error.put("message", "姓名、学号和受控校园卡图片均为必填");
                 return ResponseEntity.badRequest().body(error);
             }
+            if (realName.trim().length() > 100 || studentId.trim().length() > 50) {
+                return ResponseEntity.badRequest().body(Map.of("success", false,
+                        "message", "姓名不能超过100字，学号不能超过50字"));
+            }
             mediaAssets.requireOwnedAsset(userId, Long.valueOf(cardPhotoId),
                     MediaAssetService.PURPOSE_CERTIFICATION);
+
+            User currentHolder = userService.findByStudentId(studentId.trim());
+            if (currentHolder != null && !userId.equals(currentHolder.getId())) {
+                return ResponseEntity.status(409).body(Map.of("success", false,
+                        "message", "该学号已被其他账号使用，请联系管理员核实"));
+            }
 
             // 检查是否已有认证记录
             java.util.List<Certification> existingList = certificationService.findByUserId(userId);
@@ -206,20 +182,15 @@ public class AuthController {
                 error.put("message", "您已有待审核的认证申请");
                 return ResponseEntity.badRequest().body(error);
             }
+            if (existing != null && !"rejected".equals(existing.getStatus())) {
+                throw new IllegalStateException("当前认证状态不能重新提交");
+            }
 
-            Certification cert;
             if (existing != null) {
-                // 已有记录（rejected），更新而非插入新记录，避免 UNIQUE 约束冲突
-                cert = existing;
-                cert.setRealName(realName.trim());
-                cert.setStudentId(studentId.trim());
-                cert.setCardPhoto(cardPhotoId);
-                cert.setStatus("pending");
-                cert.setReviewerId(null);
-                cert.setReviewMsg(null);
-                certificationService.update(cert);
+                // 条件更新确保只有 rejected 可重新提交，并明确清空旧审核信息。
+                certificationService.resubmit(existing.getId(), realName.trim(), studentId.trim(), cardPhotoId);
             } else {
-                cert = new Certification();
+                Certification cert = new Certification();
                 cert.setUserId(userId);
                 cert.setRealName(realName.trim());
                 cert.setStudentId(studentId.trim());
@@ -241,15 +212,14 @@ public class AuthController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         } catch (Exception e) {
+            if (e instanceof RuntimeException runtime) throw runtime;
             log.error("提交认证失败", e);
-            Map<String, Object> error = new HashMap<>();
-            error.put("success", false);
-            error.put("message", "提交失败");
-            return ResponseEntity.status(500).body(error);
+            throw new RuntimeException("提交认证失败", e);
         }
     }
 
     @PostMapping("/certification/{id}/review")
+    @Transactional
     public ResponseEntity<Map<String, Object>> reviewCertification(
             @RequestHeader("Authorization") String token,
             @PathVariable Long id,
@@ -265,12 +235,15 @@ public class AuthController {
                 return ResponseEntity.status(403).body(error);
             }
 
-            Certification cert = certificationService.findById(id);
+            Certification cert = certificationService.lockById(id);
             if (cert == null) {
                 Map<String, Object> error = new HashMap<>();
                 error.put("success", false);
                 error.put("message", "认证记录不存在");
                 return ResponseEntity.status(404).body(error);
+            }
+            if (!"pending".equals(cert.getStatus())) {
+                throw new IllegalStateException("认证申请已处理，请刷新列表");
             }
 
             String action = request.get("action");
@@ -304,13 +277,8 @@ public class AuthController {
                 cert.setReviewMsg(reviewMsg);
                 certificationService.update(cert);
 
-                // 认证被拒绝时，回滚用户 PII 信息（防止未认证用户携带已认证样信息）
-                User user = userService.findById(cert.getUserId());
-                if (user != null) {
-                    user.setRealName(null);
-                    user.setStudentId(null);
-                    userService.update(user);
-                }
+                // 显式 SQL 写 NULL，不能依赖通用 updateById 的空值策略。
+                userService.clearCertificationIdentity(cert.getUserId());
 
                 messageService.sendSystemNotice(cert.getUserId(), "认证未通过",
                         "很遗憾，你的校园卡认证未通过。原因：" + (reviewMsg != null ? reviewMsg : "信息有误"));
@@ -321,11 +289,9 @@ public class AuthController {
             response.put("message", "审核完成");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
+            if (e instanceof RuntimeException runtime) throw runtime;
             log.error("审核认证失败", e);
-            Map<String, Object> error = new HashMap<>();
-            error.put("success", false);
-            error.put("message", "审核失败");
-            return ResponseEntity.status(500).body(error);
+            throw new RuntimeException("审核认证失败", e);
         }
     }
 
@@ -371,11 +337,23 @@ public class AuthController {
                 return ResponseEntity.status(404).body(error);
             }
 
+            if (request == null || request.isEmpty()
+                    || !java.util.Set.of("nickname", "avatarUrl").containsAll(request.keySet())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false,
+                        "message", "请求缺少可修改的资料字段"));
+            }
             if (request.containsKey("nickname")) {
                 String nickname = request.get("nickname");
-                if (nickname != null && !nickname.trim().isEmpty()) {
-                    user.setNickname(nickname.trim());
+                if (nickname == null || nickname.trim().isEmpty()) {
+                    return ResponseEntity.badRequest().body(Map.of("success", false,
+                            "message", "昵称不能为空"));
                 }
+                String normalized = nickname.trim();
+                if (normalized.length() > 50 || PUBLIC_PHONE.matcher(normalized).find()) {
+                    return ResponseEntity.badRequest().body(Map.of("success", false,
+                            "message", "昵称不能超过50字或包含电话号码"));
+                }
+                user.setNickname(normalized);
             }
             if (request.containsKey("avatarUrl")) {
                 user.setAvatarUrl(request.get("avatarUrl"));

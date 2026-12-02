@@ -12,6 +12,8 @@ public interface ChatMessageMapper extends BaseMapper<ChatMessage> {
     @Select("SELECT * FROM chat_messages WHERE conversation_id = #{conversationId} ORDER BY id DESC LIMIT #{limit}")
     List<ChatMessage> recent(@Param("conversationId") Long conversationId, @Param("limit") int limit);
 
-    @Select("SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE conversation_id = #{conversationId}")
-    long latestId(@Param("conversationId") Long conversationId);
+    @Select("SELECT * FROM chat_messages WHERE conversation_id = #{conversationId} AND id < #{beforeId} ORDER BY id DESC LIMIT #{limit}")
+    List<ChatMessage> before(@Param("conversationId") Long conversationId,
+                             @Param("beforeId") Long beforeId, @Param("limit") int limit);
+
 }

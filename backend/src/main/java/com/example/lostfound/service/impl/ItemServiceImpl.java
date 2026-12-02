@@ -32,7 +32,7 @@ public class ItemServiceImpl implements ItemService {
         QueryWrapper<Item> wrapper = new QueryWrapper<>();
         wrapper.eq("status", "active")
                .gt("expire_at", LocalDateTime.now())
-               .orderByDesc("created_at");
+               .orderByDesc("created_at", "id");
         if (type != null && !type.isEmpty()) {
             wrapper.eq("type", type);
         }
@@ -43,12 +43,22 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
-    public Page<Item> findByPublisherId(Long publisherId, int page, int pageSize) {
+    public Page<Item> findByPublisherId(Long publisherId, String status, int page, int pageSize) {
         Page<Item> p = new Page<>(page, pageSize);
         QueryWrapper<Item> wrapper = new QueryWrapper<>();
         wrapper.eq("publisher_id", publisherId)
                .ne("status", "deleted")
-               .orderByDesc("created_at");
+               .orderByDesc("created_at", "id");
+        if ("active".equals(status)) {
+            wrapper.eq("status", "active").gt("expire_at", LocalDateTime.now());
+        } else if ("expired".equals(status)) {
+            LocalDateTime now = LocalDateTime.now();
+            wrapper.and(w -> w.eq("status", "expired")
+                    .or(active -> active.eq("status", "active")
+                            .and(expiry -> expiry.le("expire_at", now).or().isNull("expire_at"))));
+        } else if (status != null && !status.isBlank()) {
+            wrapper.eq("status", status);
+        }
         return itemMapper.selectPage(p, wrapper);
     }
 
@@ -89,9 +99,9 @@ public class ItemServiceImpl implements ItemService {
     }
 
     @Override
-    public Page<Item> search(String keyword, int page, int pageSize) {
-        if (keyword == null || keyword.isEmpty()) {
-            return findActiveItems(null, null, page, pageSize);
+    public Page<Item> search(String keyword, String type, String category, int page, int pageSize) {
+        if (keyword == null || keyword.isBlank()) {
+            return findActiveItems(type, category, page, pageSize);
         }
         Page<Item> p = new Page<>(page, pageSize);
         QueryWrapper<Item> wrapper = new QueryWrapper<>();
@@ -101,7 +111,9 @@ public class ItemServiceImpl implements ItemService {
                            .or().like("description", keyword)
                            .or().like("location_name", keyword)
                            .or().like("tags", keyword))
-               .orderByDesc("created_at");
+               .orderByDesc("created_at", "id");
+        if (type != null && !type.isBlank()) wrapper.eq("type", type);
+        if (category != null && !category.isBlank()) wrapper.eq("category", category);
         return itemMapper.selectPage(p, wrapper);
     }
 

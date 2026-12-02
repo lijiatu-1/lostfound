@@ -1,44 +1,60 @@
 <view class="container">
   <view class="page-header">
+    <text class="page-eyebrow">校园互助 · 发布管理</text>
     <text class="page-title">我的发布</text>
+    <text class="page-subtitle">管理你的寻物与招领信息</text>
   </view>
 
-  <view class="filter-tabs">
+  <scroll-view class="filter-tabs" scroll-x>
     <view class="filter-tab {{currentTab === 'all' ? 'active' : ''}}" bindtap="setTab" data-tab="all">全部</view>
     <view class="filter-tab {{currentTab === 'active' ? 'active' : ''}}" bindtap="setTab" data-tab="active">进行中</view>
     <view class="filter-tab {{currentTab === 'processing' ? 'active' : ''}}" bindtap="setTab" data-tab="processing">处理中</view>
     <view class="filter-tab {{currentTab === 'resolved' ? 'active' : ''}}" bindtap="setTab" data-tab="resolved">已解决</view>
     <view class="filter-tab {{currentTab === 'expired' ? 'active' : ''}}" bindtap="setTab" data-tab="expired">已过期</view>
-  </view>
+  </scroll-view>
 
-  <scroll-view scroll-y class="publish-list">
+  <scroll-view scroll-y class="publish-list" lower-threshold="100" bindscrolltolower="loadMore">
+    <view class="empty-state" wx:if="{{loading}}"><text class="empty-text">正在加载发布记录...</text></view>
+    <view class="empty-state" wx:elif="{{error}}"><text class="empty-text">{{error}}</text><button class="empty-action" bindtap="retry">重试</button></view>
+    <view class="empty-state" wx:elif="{{filteredList.length === 0}}">
+      <text class="empty-icon">⌕</text>
+      <text class="empty-text">{{currentTab === 'all' ? '还没有发布记录' : '还没有这类发布'}}</text>
+      <text class="empty-description">{{currentTab === 'all' ? '发布寻物或招领，让校园里的线索找到你。' : '你可以返回全部发布，查看其他状态的物品。'}}</text>
+      <button class="empty-action" wx:if="{{currentTab === 'all'}}" bindtap="goPublish">去发布</button>
+      <button class="empty-action" wx:else bindtap="showAll">查看全部</button>
+    </view>
+    <block wx:else>
+    <view class="result-count">共 {{total === null ? filteredList.length : total}} 条发布</view>
     <view class="publish-card" wx:for="{{filteredList}}" wx:key="id" bindtap="goToDetail" data-id="{{item.id}}">
-      <view class="card-image-placeholder">
-        <text>{{item.type === 'lost' ? '🔍' : '✅'}}</text>
+      <image wx:if="{{item.image && !item.imageLoadFailed}}" class="card-image" src="{{item.image}}" mode="aspectFill" binderror="onItemImageError" data-id="{{item.id}}" data-src="{{item.image}}" />
+      <view wx:else class="card-image-placeholder">
+        <text class="card-image-icon">{{item.type === 'lost' ? '⌕' : '↗'}}</text>
+        <text wx:if="{{item.imageLoadFailed}}" class="card-image-error">图片暂不可见</text>
       </view>
       <view class="card-content">
         <view class="card-header">
           <text class="tag {{item.type === 'lost' ? 'tag-lost' : 'tag-found'}}">{{item.type === 'lost' ? '寻物' : '招领'}}</text>
-          <text class="status-tag" wx:if="{{item.status === 'expired'}}">已过期</text>
-          <text class="status-tag status-resolved" wx:if="{{item.status === 'resolved'}}">已解决</text>
-          <text class="status-tag status-active" wx:if="{{item.status === 'active'}}">进行中</text>
-          <text class="status-tag" wx:if="{{item.status === 'processing'}}">处理中</text>
+          <text class="status-tag" wx:if="{{item.displayStatus === 'expired'}}">已过期</text>
+          <text class="status-tag status-resolved" wx:if="{{item.displayStatus === 'resolved'}}">已解决</text>
+          <text class="status-tag status-active" wx:if="{{item.displayStatus === 'active'}}">进行中</text>
+          <text class="status-tag" wx:if="{{item.displayStatus === 'processing'}}">处理中</text>
         </view>
         <text class="card-title">{{item.title}}</text>
         <text class="card-info">{{item.locationName}} · {{item.timeAgo}}</text>
         <view class="card-actions">
-          <view class="action-item" catchtap="deleteItem" data-id="{{item.id}}">删除</view>
-          <view class="action-item action-item-renew" wx:if="{{item.status === 'expired'}}" catchtap="renewItem" data-id="{{item.id}}">延期</view>
+          <view class="action-item action-item-edit {{handlingId !== null ? 'action-disabled' : ''}}" wx:if="{{item.displayStatus === 'active'}}" catchtap="editItem" data-id="{{item.id}}">编辑</view>
+          <view class="action-item action-item-primary {{handlingId !== null ? 'action-disabled' : ''}}" wx:if="{{item.displayStatus === 'processing'}}" catchtap="goApplications" data-id="{{item.id}}">查看申请</view>
+          <view class="action-item action-item-renew {{handlingId !== null ? 'action-disabled' : ''}}" wx:if="{{item.canRenew}}" catchtap="renewItem" data-id="{{item.id}}">{{handlingId == item.id && handlingAction === 'renew' ? '延期中...' : '延期'}}</view>
+          <view class="action-item action-item-view" wx:if="{{item.displayStatus === 'resolved'}}" catchtap="goToDetail" data-id="{{item.id}}">查看详情</view>
+          <view class="action-item action-item-delete {{handlingId !== null ? 'action-disabled' : ''}}" catchtap="deleteItem" data-id="{{item.id}}">{{handlingId == item.id && handlingAction === 'delete' ? '删除中...' : '删除'}}</view>
         </view>
       </view>
     </view>
 
-    <view class="empty-state" wx:if="{{error}}">
-      <text class="empty-text">{{error}}</text><button bindtap="retry">重试</button>
-    </view>
-    <view class="empty-state" wx:elif="{{filteredList.length === 0}}">
-      <text class="empty-icon">📝</text>
-      <text class="empty-text">暂无发布信息</text>
-    </view>
+    <view wx:if="{{loadingMore}}" class="list-footer">正在加载更多...</view>
+    <view wx:elif="{{loadMoreError}}" class="list-footer list-footer-retry" bindtap="loadMore">加载失败，点击重试</view>
+    <view wx:elif="{{!hasMore}}" class="list-footer">已显示全部发布</view>
+
+    </block>
   </scroll-view>
 </view>

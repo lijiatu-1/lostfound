@@ -1,66 +1,76 @@
 <view class="container">
-  <view wx:if="{{error}}" class="empty-state">
-    <text>{{error}}</text>
-    <button bindtap="retry">重试</button>
+  <view class="mine-heading"><text class="mine-eyebrow">校园互助 · 我的足迹</text><text class="mine-title">我的校园</text><text class="mine-subtitle">发布、申请与对话，都有迹可循。</text></view>
+  <view wx:if="{{isLoading}}" class="page-state">正在加载个人信息...</view>
+  <view wx:elif="{{error}}" class="page-state page-state-error">
+    <view class="state-mark">!</view>
+    <text class="state-title">暂时无法加载个人中心</text>
+    <text class="state-description">{{error}}</text>
+    <view class="state-retry" bindtap="retry">重新连接</view>
+    <view class="state-recovery" bindtap="clearCache">清除本地缓存并重新登录</view>
   </view>
+  <block wx:else>
   <!-- 用户卡片 -->
   <view class="user-card">
     <view class="user-avatar">
       <image wx:if="{{user.avatarUrl}}" src="{{user.avatarUrl}}" class="avatar-img" />
-      <text wx:else class="avatar-text">👤</text>
+      <text wx:else class="avatar-text">我</text>
     </view>
     <view class="user-info">
-      <text class="user-name">{{user.nickname || '未登录'}}</text>
-      <view class="auth-status {{isAuthenticated ? 'authenticated' : 'unauthenticated'}}">
-        {{isAuthenticated ? '✓ 已认证' : '未认证'}}
-      </view>
+      <text class="user-name">{{user.nickname || '未设置昵称'}}</text>
+      <view class="auth-status {{certificationStateClass}}">{{certificationLabel}}</view>
     </view>
   </view>
 
   <!-- 数据统计 -->
   <view class="stats-row">
     <view class="stat-item" bindtap="goToMyPublish">
-      <text class="stat-value">{{myItems.length}}</text>
+      <text class="stat-value">{{publishCount === null ? '—' : publishCount}}</text>
       <text class="stat-label">我的发布</text>
     </view>
     <view class="stat-divider"></view>
     <view class="stat-item" bindtap="goToMessages">
-      <text class="stat-value">{{unreadCount}}</text>
+      <text class="stat-value">{{unreadCount === null ? '—' : unreadCount}}</text>
       <text class="stat-label">未读消息</text>
       <view class="badge" wx:if="{{unreadCount > 0}}">{{unreadCount}}</view>
     </view>
     <view class="stat-divider"></view>
-    <view class="stat-item">
-      <text class="stat-value">{{resolvedCount}}</text>
+    <view class="stat-item" bindtap="goToResolved">
+      <text class="stat-value">{{resolvedCount === null ? '—' : resolvedCount}}</text>
       <text class="stat-label">已解决</text>
     </view>
   </view>
+  <view wx:if="{{unreadError || itemsError}}" class="stats-error" bindtap="retry">{{unreadError || itemsError}} · 点击重试</view>
 
   <!-- 认证与管理 -->
   <view class="menu-group">
     <text class="group-title">认证与管理</text>
     <view class="menu-list">
       <view class="menu-item" wx:if="{{!isAuthenticated}}" bindtap="goToAuth">
-        <view class="menu-icon">🎓</view>
+        <view class="menu-icon">证</view>
         <text class="menu-text">校园卡认证</text>
-        <view class="menu-badge">去认证</view>
+        <view class="menu-badge {{certificationStatus === 'pending' ? 'menu-badge-pending' : ''}}">{{certificationActionLabel}}</view>
         <text class="menu-arrow">></text>
       </view>
       <view class="menu-item" wx:if="{{isAdmin}}" bindtap="goToAdminCert">
-        <view class="menu-icon">📋</view>
+        <view class="menu-icon">审</view>
         <text class="menu-text">审核认证</text>
         <text class="menu-arrow">></text>
       </view>
       <view class="menu-item" bindtap="goToMyPublish">
-        <view class="menu-icon">📦</view>
+        <view class="menu-icon">发</view>
         <text class="menu-text">我的发布</text>
         <text class="menu-arrow">></text>
       </view>
       <view class="menu-item" bindtap="goToMyApplications">
-        <view class="menu-icon">🤝</view><text class="menu-text">我的申请</text><text class="menu-arrow">></text>
+        <view class="menu-icon">申</view><text class="menu-text">我的申请</text><text class="menu-arrow">›</text>
       </view>
       <view class="menu-item" bindtap="goToConversations">
-        <view class="menu-icon">💬</view><text class="menu-text">私信会话</text><text class="menu-arrow">></text>
+        <view class="menu-icon">聊</view><text class="menu-text">私信会话</text>
+        <view class="menu-badge" wx:if="{{conversationUnreadCount > 0}}">{{conversationUnreadCount > 99 ? '99+' : conversationUnreadCount}} 条未读</view><text class="menu-arrow">›</text>
+      </view>
+      <view class="menu-item" bindtap="goToMessages">
+        <view class="menu-icon">信</view><text class="menu-text">系统通知</text>
+        <view class="menu-badge" wx:if="{{notificationUnreadCount > 0}}">{{notificationUnreadCount > 99 ? '99+' : notificationUnreadCount}} 条未读</view><text class="menu-arrow">›</text>
       </view>
     </view>
   </view>
@@ -70,14 +80,29 @@
     <text class="group-title">账号与设置</text>
     <view class="menu-list">
       <view class="menu-item" bindtap="editProfile">
-        <view class="menu-icon">✏️</view>
+        <view class="menu-icon">名</view>
         <text class="menu-text">修改昵称</text>
         <text class="menu-arrow">></text>
       </view>
       <view class="menu-item" bindtap="clearCache">
-        <view class="menu-icon">🗑️</view>
+        <view class="menu-icon">清</view>
         <text class="menu-text">清除缓存</text>
         <text class="menu-arrow">></text>
+      </view>
+    </view>
+  </view>
+  </block>
+  <view class="profile-overlay" wx:if="{{profileEditorOpen}}">
+    <view class="profile-scrim" catchtap="closeProfileEditor"></view>
+    <view class="profile-sheet">
+      <view class="profile-sheet-heading"><text class="profile-sheet-title">修改昵称</text><text class="profile-sheet-close" catchtap="closeProfileEditor">×</text></view>
+      <text class="profile-sheet-intro">这个名字会显示在你的校园账号中，请勿填写电话或证件号。</text>
+      <text class="profile-sheet-label">新昵称</text>
+      <input class="profile-sheet-input" value="{{profileDraft}}" maxlength="50" placeholder="输入 1 到 50 字昵称" disabled="{{profileSaving}}" bindinput="onProfileDraft" />
+      <text class="profile-sheet-error" wx:if="{{profileError}}">{{profileError}}</text>
+      <view class="profile-sheet-actions">
+        <view class="profile-sheet-cancel" bindtap="closeProfileEditor">取消</view>
+        <view class="profile-sheet-save {{profileSaving ? 'profile-sheet-saving' : ''}}" bindtap="saveProfile">{{profileSaving ? '保存中...' : '保存昵称'}}</view>
       </view>
     </view>
   </view>

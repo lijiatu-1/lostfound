@@ -49,6 +49,10 @@ public class Item {
     @TableField("images")
     private String images;
 
+    /** Indicates old unmanaged image references omitted from public responses. */
+    @TableField(exist = false)
+    private Boolean legacyImagesPresent;
+
     @TableField("tags")
     private String tags;
 

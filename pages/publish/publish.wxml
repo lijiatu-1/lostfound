@@ -1,9 +1,21 @@
 <view class="container">
-  <view class="upload-section">
-    <view class="upload-title">物品图片</view>
+  <view class="publish-header">
+    <text class="publish-eyebrow">校园互助 · 发布线索</text>
+    <text class="publish-title">{{editMode ? '编辑发布' : (type === 'lost' ? '寻找丢失的物品' : '帮助物品找到主人')}}</text>
+    <text class="publish-intro">{{editMode ? '更新线索，让大家看到更准确的信息。' : '描述清楚时间、地点和特征，让校园里的帮助更有效。'}}</text>
+  </view>
+  <view wx:if="{{editLoading}}" class="edit-state">正在读取物品信息...</view>
+  <view wx:elif="{{editLoadError}}" class="edit-state">
+    <text class="edit-state-title">暂时无法打开这条发布</text>
+    <text class="edit-state-detail">{{editLoadError}}</text>
+    <view class="edit-retry" bindtap="retryEdit">重新加载</view>
+  </view>
+  <view wx:if="{{!editLoading && !editLoadError}}" class="upload-section">
+    <view class="section-heading"><text class="upload-title">物品图片</text><text class="section-number">01 / 图片</text></view>
     <view class="image-grid">
       <view class="image-item" wx:for="{{imageAssets}}" wx:key="assetId">
-        <image class="grid-image" src="{{item.url}}" mode="aspectFill" />
+        <image wx:if="{{!item.previewFailed}}" class="grid-image" src="{{item.url}}" mode="aspectFill" binderror="onImagePreviewError" data-asset-id="{{item.assetId}}" data-src="{{item.url}}" />
+        <view wx:else class="grid-image grid-image-failed">图片暂不可见</view>
         <view class="image-delete" catchtap="deleteImage" data-index="{{index}}">✕</view>
       </view>
       <view class="image-add" wx:if="{{imageAssets.length < 9}}" bindtap="chooseImage">
@@ -11,18 +23,27 @@
         <text class="add-text">{{imageAssets.length}}/9</text>
       </view>
     </view>
-    <text class="upload-hint">最多上传9张。图片会作为本条物品的受控资产保存。</text>
+    <text class="upload-hint">最多 9 张。清晰的照片更容易帮助辨认，请勿上传校园卡等敏感信息。</text>
+    <text wx:if="{{hasLegacyImages}}" class="legacy-image-hint">这条历史发布含旧图片，现已停止直接展示。未改动图片时保存会保留原记录；重新上传或删除图片后，将以当前图片列表替换。</text>
     <view class="ai-btn" wx:if="{{imageAssets.length > 0 && !imageUploading}}" bindtap="aiRecognize">
-      <text class="ai-btn-text">{{aiLoading ? '识别中...' : 'AI 智能识别'}}</text>
+      <text class="ai-btn-text">{{aiLoading ? '正在识别...' : aiConfirming ? '等待识图确认...' : '✦  用首张照片辅助填写'}}</text>
+    </view>
+    <view wx:if="{{aiError}}" class="ai-feedback ai-feedback-error">
+      <text class="ai-feedback-text">{{aiError}}</text>
+      <text class="ai-feedback-hint">照片和已填内容不会丢失。再次点击上方识图按钮并确认可手动重试；重试仍可能消耗今日次数，不会自动重发。</text>
+    </view>
+    <view wx:elif="{{aiNotice}}" class="ai-feedback ai-feedback-success">
+      <text class="ai-feedback-text">{{aiNotice}}</text>
     </view>
   </view>
 
-  <view class="form-section">
+  <view wx:if="{{!editLoading && !editLoadError}}" class="form-section">
+    <view class="section-heading"><text class="upload-title">线索信息</text><text class="section-number">02 / 详情</text></view>
     <view class="form-item">
       <text class="form-label">类型</text>
-      <view class="type-selector {{editMode ? 'disabled' : ''}}" bindtap="switchType">
-        <text class="type-text">{{type === 'lost' ? '寻物' : '招领'}}</text>
-        <text class="type-arrow">{{editMode ? '编辑时不可更改' : '>'}}</text>
+      <view class="type-selector {{editMode || submitting || aiLoading ? 'disabled' : ''}}" bindtap="switchType">
+        <text class="type-text">{{type === 'lost' ? '寻物 · 我丢了东西' : '招领 · 我捡到物品'}}</text>
+        <text class="type-arrow">{{editMode ? '不可更改' : '切换 ›'}}</text>
       </view>
     </view>
     <view class="form-item">
@@ -33,29 +54,34 @@
     </view>
     <view class="form-item">
       <text class="form-label">标题</text>
-      <input class="form-input" placeholder="请输入物品名称" value="{{formData.title}}" bindinput="onInput" data-field="title" />
+      <input class="form-input" placeholder="请输入物品名称" value="{{formData.title}}" maxlength="100" disabled="{{submitting || aiLoading}}" bindinput="onInput" data-field="title" />
     </view>
     <view class="form-item location-item">
       <text class="form-label">地点</text>
       <view class="field-stack">
-        <input class="form-input" placeholder="如：北校区图书馆三楼" value="{{formData.location}}" bindinput="onInput" data-field="location" />
+        <input class="form-input" placeholder="如：北校区图书馆三楼" value="{{formData.location}}" maxlength="255" disabled="{{submitting || aiLoading}}" bindinput="onInput" data-field="location" />
         <text class="field-hint">仅填写校区、楼栋或公共区域，不会上传精确坐标。</text>
       </view>
     </view>
     <view class="form-item">
       <text class="form-label">描述</text>
-      <textarea class="form-textarea" placeholder="请详细描述物品特征、丢失/捡到时间等信息" value="{{formData.description}}" bindinput="onInput" data-field="description" maxlength="500" />
+      <textarea class="form-textarea" placeholder="请详细描述物品特征、丢失/捡到时间等信息" value="{{formData.description}}" disabled="{{submitting || aiLoading}}" bindinput="onInput" data-field="description" maxlength="500" />
+      <text class="field-count">{{formData.description.length}}/500</text>
     </view>
     <view class="form-item">
       <text class="form-label">标签</text>
       <view class="field-stack">
-        <input class="form-input" placeholder="可用逗号分隔，如：黑色、耳机、图书馆" value="{{tagsInput}}" bindinput="onTagsInput" maxlength="100" />
-        <text class="field-hint">不填写时会根据标题和描述自动生成标签。</text>
+        <textarea class="form-textarea tags-textarea" placeholder="可用逗号分隔，如：黑色、耳机、图书馆" value="{{tagsInput}}" disabled="{{submitting || aiLoading}}" bindinput="onTagsInput" maxlength="320" auto-height />
+        <text class="field-hint">最多 10 个，每个不超过 30 字；留空会自动生成。</text>
       </view>
     </view>
   </view>
 
-  <view class="submit-btn" bindtap="submitForm">
-    <text class="submit-text">{{editMode ? '保存修改' : '发布'}}</text>
+  <view wx:if="{{!editLoading && !editLoadError}}" class="publish-note">发布后由双方通过申请与私信沟通，无需公开电话或精确位置。</view>
+
+  <view wx:if="{{!editLoading && !editLoadError && formError}}" class="form-error">{{formError}}</view>
+
+  <view wx:if="{{!editLoading && !editLoadError}}" class="submit-btn {{submitting ? 'submit-btn-disabled' : ''}}" bindtap="submitForm">
+    <text class="submit-text">{{submitting ? '正在提交...' : (editMode ? '保存修改' : '确认发布')}}</text>
   </view>
 </view>

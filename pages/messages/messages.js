@@ -5,55 +5,113 @@ Page({
   data: {
     messages: [],
     isLoading: true,
-    error: ''
+    error: '',
+    page: 1,
+    total: null,
+    hasMore: false,
+    loadingMore: false,
+    loadMoreError: '',
+    markingAll: false,
+    conversationUnreadCount: null,
+    notificationUnreadCount: null
   },
 
-  onLoad() {
+  onShow() {
     this.loadMessages()
+    this.loadUnreadSummary()
+  },
+
+  loadUnreadSummary() {
+    const requestId = (this.countRequestId || 0) + 1
+    this.countRequestId = requestId
+    this.setData({ conversationUnreadCount: null, notificationUnreadCount: null })
+    return messageApi.getUnreadCount()
+      .then(res => {
+        if (requestId !== this.countRequestId) return
+        this.setData({
+          conversationUnreadCount: res && typeof res.conversationCount === 'number' ? res.conversationCount : null,
+          notificationUnreadCount: res && typeof res.notificationCount === 'number' ? res.notificationCount : null
+        })
+      })
+      .catch(() => {
+        if (requestId === this.countRequestId) {
+          this.setData({ conversationUnreadCount: null, notificationUnreadCount: null })
+        }
+      })
   },
 
   loadMessages() {
-    messageApi.getMessages()
+    const requestId = (this.messagesRequestId || 0) + 1
+    this.messagesRequestId = requestId
+    this.setData({ isLoading: true, loadingMore: false, error: '', loadMoreError: '', hasMore: false, markingAll: false })
+    return this.fetchMessages(1, requestId)
+  },
+
+  loadMore() {
+    if (this.data.isLoading || this.data.loadingMore || !this.data.hasMore) return
+    this.setData({ loadingMore: true, loadMoreError: '' })
+    return this.fetchMessages(this.data.page + 1, this.messagesRequestId)
+  },
+
+  fetchMessages(page, requestId) {
+    return messageApi.getMessages({ page, pageSize: 20 })
       .then(res => {
-        const list = (res && res.messages) || res || []
-        const messages = list.map(msg => {
+        if (requestId !== this.messagesRequestId) return
+        const list = Array.isArray(res) ? res : ((res && res.messages) || [])
+        const incoming = list.map(msg => {
           msg.timeAgo = formatTimeAgo(msg.createdAt)
           return msg
         })
+        const messages = page === 1 ? incoming : this.data.messages.concat(incoming)
+        const total = res && !Array.isArray(res) && typeof res.total === 'number' ? res.total : null
         this.setData({
-          messages: messages,
+          messages, page, total,
+          hasMore: total === null ? list.length === 20 : list.length > 0 && messages.length < total,
           isLoading: false,
-          error: ''
+          loadingMore: false,
+          error: '', loadMoreError: ''
         })
-        wx.stopPullDownRefresh()
       })
       .catch(err => {
+        if (requestId !== this.messagesRequestId) return
         console.error('加载消息失败:', err)
-        this.setData({
-          messages: [],
-          isLoading: false,
-          error: err.message || '消息加载失败，请重试'
-        })
-        wx.stopPullDownRefresh()
+        if (page === 1) this.setData({ messages: [], page: 1, total: null, hasMore: false,
+          isLoading: false, loadingMore: false, error: err.message || '消息加载失败，请重试' })
+        else this.setData({ loadingMore: false, loadMoreError: err.message || '加载更多失败，请重试' })
+      })
+      .finally(() => {
+        if (page === 1 && requestId === this.messagesRequestId) wx.stopPullDownRefresh()
       })
   },
 
   retry() { this.loadMessages() },
   goChats() { wx.navigateTo({ url: '/pages/conversations/conversations' }) },
   markAsRead(messageId) {
-    // 先保存旧状态以便回滚
-    const oldMessages = this.data.messages
+    const original = this.data.messages.find(msg => String(msg.id) === String(messageId))
+    if (!original || original.isRead) return
+    const requestId = this.messagesRequestId
+    const token = wx.getStorageSync('token')
+    const allReadGeneration = this._allReadGeneration || 0
     // 立即更新本地状态（乐观更新）
     this.setData({
       messages: this.data.messages.map(msg =>
-        msg.id == messageId ? { ...msg, isRead: true } : msg
+        String(msg.id) === String(messageId) ? { ...msg, isRead: true } : msg
       )
     })
     messageApi.markRead(messageId)
+      .then(() => {
+        if (requestId !== this.messagesRequestId || token !== wx.getStorageSync('token')
+          || allReadGeneration !== (this._allReadGeneration || 0)) return
+        this.loadUnreadSummary()
+      })
       .catch(err => {
+        if (requestId !== this.messagesRequestId || token !== wx.getStorageSync('token')
+          || allReadGeneration !== (this._allReadGeneration || 0)) return
         console.error('标记已读失败:', err)
-        // 请求失败时回滚本地状态，避免下次刷新时状态闪烁
-        this.setData({ messages: oldMessages })
+        // 只回滚这条通知，避免覆盖期间加载的下一页或其他已读操作。
+        this.setData({ messages: this.data.messages.map(msg =>
+          String(msg.id) === String(messageId) ? { ...msg, isRead: original.isRead } : msg
+        ) })
       })
   },
 
@@ -73,23 +131,33 @@ Page({
   },
 
   markAllRead() {
-    messageApi.markAllRead()
+    if (this.data.markingAll || this.data.isLoading) return Promise.resolve()
+    const requestId = this.messagesRequestId
+    const token = wx.getStorageSync('token')
+    const unreadIds = new Set(this.data.messages.filter(msg => !msg.isRead).map(msg => String(msg.id)))
+    this.setData({ markingAll: true })
+    return messageApi.markAllRead()
       .then(res => {
-        if (res.success) {
-          this.setData({
-            messages: this.data.messages.map(msg => ({ ...msg, isRead: true }))
-          })
-          wx.showToast({
-            title: '已全部标为已读',
-            icon: 'success'
-          })
-        }
+        if (!res || res.success !== true) throw new Error('操作未完成，请重试')
+        if (requestId !== this.messagesRequestId || token !== wx.getStorageSync('token')) return
+        this._allReadGeneration = (this._allReadGeneration || 0) + 1
+        const messages = this.data.messages.map(msg =>
+          unreadIds.has(String(msg.id)) ? { ...msg, isRead: true } : msg
+        )
+        this.setData({ messages,
+          notificationUnreadCount: messages.filter(msg => !msg.isRead).length })
+        this.loadUnreadSummary()
+        wx.showToast({ title: '已全部标为已读', icon: 'success' })
       })
       .catch(err => {
-        wx.showToast({
-          title: '操作失败',
-          icon: 'none'
-        })
+        if (requestId === this.messagesRequestId && token === wx.getStorageSync('token')) {
+          wx.showToast({ title: err.message || '操作失败，请重试', icon: 'none' })
+        }
+      })
+      .finally(() => {
+        if (requestId === this.messagesRequestId) {
+          this.setData({ markingAll: false })
+        }
       })
   },
 

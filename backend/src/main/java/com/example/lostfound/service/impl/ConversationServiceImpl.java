@@ -1,6 +1,5 @@
 package com.example.lostfound.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.example.lostfound.entity.Application;
 import com.example.lostfound.entity.ChatMessage;
 import com.example.lostfound.entity.Conversation;
@@ -9,9 +8,11 @@ import com.example.lostfound.mapper.ChatMessageMapper;
 import com.example.lostfound.mapper.ConversationMapper;
 import com.example.lostfound.mapper.ItemMapper;
 import com.example.lostfound.service.ConversationService;
+import com.example.lostfound.util.ContactRedaction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -44,9 +45,7 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     public List<Conversation> listForUser(Long userId) {
-        List<Conversation> result = conversations.selectList(new QueryWrapper<Conversation>()
-                .and(w -> w.eq("publisher_id", userId).or().eq("applicant_id", userId))
-                .orderByDesc("created_at"));
+        List<Conversation> result = conversations.listForUserByActivity(userId);
         result.forEach(this::addItemTitle);
         return result;
     }
@@ -63,11 +62,17 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
-    public List<ChatMessage> listMessages(Long conversationId, Long userId, int limit) {
+    public MessagePage listMessages(Long conversationId, Long userId, int limit, Long beforeId) {
         requireParticipant(conversationId, userId);
-        List<ChatMessage> result = messages.recent(conversationId, Math.min(Math.max(limit, 1), 100));
+        if (beforeId != null && beforeId <= 0) throw new IllegalArgumentException("beforeId 无效");
+        int safeLimit = Math.min(Math.max(limit, 1), 100);
+        List<ChatMessage> fetched = beforeId == null
+                ? messages.recent(conversationId, safeLimit + 1)
+                : messages.before(conversationId, beforeId, safeLimit + 1);
+        boolean hasMore = fetched.size() > safeLimit;
+        List<ChatMessage> result = new ArrayList<>(hasMore ? fetched.subList(0, safeLimit) : fetched);
         Collections.reverse(result);
-        return result;
+        return new MessagePage(result, hasMore);
     }
 
     @Override
@@ -91,23 +96,27 @@ public class ConversationServiceImpl implements ConversationService {
         message.setContent(content.trim());
         message.setCreatedAt(LocalDateTime.now());
         messages.insert(message);
-        if (userId.equals(conversation.getPublisherId())) {
-            conversations.markPublisherRead(conversationId, message.getId());
-        } else {
-            conversations.markApplicantRead(conversationId, message.getId());
-        }
+        // A send acknowledgement proves only that this outgoing message was stored.
+        // Advancing the cursor here would also mark unseen incoming messages read.
+        // Own messages are excluded by unread queries; only markRead may move it.
         return message;
     }
 
     @Override
     @Transactional
-    public void markRead(Long conversationId, Long userId) {
+    public void markRead(Long conversationId, Long userId, Long messageId) {
         Conversation conversation = requireParticipant(conversationId, userId);
-        long latestId = messages.latestId(conversationId);
+        if (messageId == null || messageId <= 0) {
+            throw new IllegalArgumentException("messageId 无效");
+        }
+        ChatMessage seen = messages.selectById(messageId);
+        if (seen == null || !conversationId.equals(seen.getConversationId())) {
+            throw new IllegalArgumentException("消息不属于当前会话");
+        }
         if (userId.equals(conversation.getPublisherId())) {
-            conversations.markPublisherRead(conversationId, latestId);
+            conversations.markPublisherRead(conversationId, messageId);
         } else {
-            conversations.markApplicantRead(conversationId, latestId);
+            conversations.markApplicantRead(conversationId, messageId);
         }
     }
 
@@ -124,6 +133,6 @@ public class ConversationServiceImpl implements ConversationService {
 
     private void addItemTitle(Conversation conversation) {
         Item item = items.selectById(conversation.getItemId());
-        conversation.setItemTitle(item == null ? "物品已移除" : item.getTitle());
+        conversation.setItemTitle(item == null ? "物品已移除" : ContactRedaction.maskPhone(item.getTitle()));
     }
 }

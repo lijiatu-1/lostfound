@@ -3,13 +3,16 @@ package com.example.lostfound.controller;
 import com.example.lostfound.entity.Comment;
 import com.example.lostfound.entity.Item;
 import com.example.lostfound.entity.User;
+import com.example.lostfound.mapper.ItemMapper;
 import com.example.lostfound.service.CommentService;
 import com.example.lostfound.service.ItemService;
 import com.example.lostfound.service.UserService;
 import com.example.lostfound.util.JwtUtil;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,17 +22,19 @@ import java.util.Map;
 @RequestMapping("/api/comments")
 public class CommentController {
     private static final java.util.regex.Pattern PHONE_NUMBER =
-            java.util.regex.Pattern.compile("(?<![0-9])1[3-9][0-9]{9}(?![0-9])");
+            java.util.regex.Pattern.compile("(?<![0-9])1[3-9](?:[\\s-]?[0-9]){9}(?![0-9])");
 
     private final CommentService commentService;
     private final ItemService itemService;
+    private final ItemMapper itemMapper;
     private final UserService userService;
     private final JwtUtil jwtUtil;
 
     public CommentController(CommentService commentService, ItemService itemService,
-                             UserService userService, JwtUtil jwtUtil) {
+                             ItemMapper itemMapper, UserService userService, JwtUtil jwtUtil) {
         this.commentService = commentService;
         this.itemService = itemService;
+        this.itemMapper = itemMapper;
         this.userService = userService;
         this.jwtUtil = jwtUtil;
     }
@@ -46,11 +51,12 @@ public class CommentController {
             map.put("id", comment.getId());
             map.put("itemId", comment.getItemId());
             map.put("userId", comment.getUserId());
-            map.put("content", PHONE_NUMBER.matcher(comment.getContent()).replaceAll("[已隐藏联系方式]"));
+            map.put("content", maskPhone(comment.getContent()));
             map.put("createdAt", comment.getCreatedAt());
             // 查询用户昵称
             User user = userService.findById(comment.getUserId());
-            map.put("nickname", user != null ? user.getNickname() : "匿名用户");
+            map.put("nickname", user != null && user.getNickname() != null
+                    ? maskPhone(user.getNickname()) : "匿名用户");
             result.add(map);
         }
         return ResponseEntity.ok(result);
@@ -58,6 +64,7 @@ public class CommentController {
 
     // 发表评论
     @PostMapping
+    @Transactional
     public ResponseEntity<Map<String, Object>> createComment(
             @RequestHeader("Authorization") String token,
             @RequestBody Map<String, Object> request) {
@@ -72,17 +79,23 @@ public class CommentController {
             return ResponseEntity.badRequest().body(error);
         }
 
+        if (request == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "评论内容不能为空"));
+        }
+
         // 校验 itemId
-        if (request.get("itemId") == null) {
+        Object rawItemId = request.get("itemId");
+        if (!(rawItemId instanceof Integer || rawItemId instanceof Long)
+                || ((Number) rawItemId).longValue() <= 0) {
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
-            error.put("message", "itemId不能为空");
+            error.put("message", "itemId必须为正整数");
             return ResponseEntity.badRequest().body(error);
         }
-        Long itemId = ((Number) request.get("itemId")).longValue();
+        Long itemId = ((Number) rawItemId).longValue();
 
         // 校验 content
-        String content = (String) request.get("content");
+        String content = request.get("content") instanceof String text ? text : null;
         if (content == null || content.trim().isEmpty()) {
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
@@ -100,7 +113,7 @@ public class CommentController {
         }
 
         // 只允许对 "lost" 类型的物品评论
-        Item item = itemService.findById(itemId);
+        Item item = itemMapper.lockById(itemId);
         if (item == null) {
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
@@ -115,7 +128,8 @@ public class CommentController {
         }
 
         // 只允许对 active 状态的帖子评论
-        if (!"active".equals(item.getStatus())) {
+        if (!"active".equals(item.getStatus()) || item.getExpireAt() == null
+                || !item.getExpireAt().isAfter(LocalDateTime.now())) {
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
             error.put("message", "该帖子已过期或已解决，不能评论");
@@ -190,5 +204,9 @@ public class CommentController {
         response.put("success", true);
         response.put("message", "删除成功");
         return ResponseEntity.ok(response);
+    }
+
+    private String maskPhone(String value) {
+        return value == null ? "" : PHONE_NUMBER.matcher(value).replaceAll("[已隐藏联系方式]");
     }
 }

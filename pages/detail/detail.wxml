@@ -1,30 +1,37 @@
 <view class="container">
-  <view wx:if="{{isLoading}}" class="loading-wrap"><text>加载中...</text></view>
+  <view wx:if="{{isLoading}}" class="loading-wrap"><text>正在加载物品信息...</text></view>
   <view wx:elif="{{error}}" class="loading-wrap">
     <text>{{error}}</text>
-    <button bindtap="retry">重试</button>
+    <button wx:if="{{missingItem}}" class="loading-action" bindtap="backToDiscovery">返回发现</button>
+    <button wx:else class="loading-action" bindtap="retry">重试</button>
   </view>
   <block wx:elif="{{item}}">
     <scroll-view scroll-y class="scroll-container">
       <swiper wx:if="{{item.imageList.length}}" class="detail-swiper" indicator-dots="{{item.imageList.length > 1}}">
         <swiper-item wx:for="{{item.imageList}}" wx:key="*this">
-          <image class="swiper-image" src="{{item}}" mode="aspectFill" bindtap="previewImage" data-src="{{item}}" />
+          <image wx:if="{{!failedImageIndexes[index]}}" class="swiper-image" src="{{item}}" mode="aspectFill" bindtap="previewImage" binderror="onDetailImageError" data-index="{{index}}" data-src="{{item}}" />
+          <view wx:else class="swiper-image-fallback"><text class="swiper-fallback-icon">⌕</text><text>图片暂不可见</text></view>
         </swiper-item>
       </swiper>
-      <view wx:else class="detail-image-placeholder"><text>{{item.type === 'lost' ? '🔍' : '✅'}}</text></view>
+      <view wx:else class="detail-image-placeholder {{item.type === 'lost' ? 'placeholder-lost' : 'placeholder-found'}}">
+        <view class="placeholder-orbit"><text class="placeholder-symbol">{{item.type === 'lost' ? '⌕' : '↗'}}</text></view>
+        <text class="placeholder-label">{{item.type === 'lost' ? '寻物线索' : '招领信息'}}</text>
+        <text class="placeholder-caption">发布者暂未上传物品照片</text>
+      </view>
       <view class="detail-content">
         <view class="detail-header">
           <text class="tag {{item.type === 'lost' ? 'tag-lost' : 'tag-found'}}">{{item.type === 'lost' ? '寻物' : '招领'}}</text>
-          <text wx:if="{{isOwner && item.status === 'active'}}" class="edit-btn" bindtap="goEdit">编辑</text>
+          <text wx:if="{{isOwner && item.status === 'active' && !isTimeExpired}}" class="edit-btn" bindtap="goEdit">编辑</text>
           <text class="detail-time">{{item.timeAgo}}</text>
         </view>
         <text class="detail-title">{{item.title}}</text>
         <view class="detail-info">
-          <view class="info-item"><text>📍 {{item.locationName}}</text></view>
-          <view class="info-item" wx:if="{{item.status === 'processing'}}"><text>处理中</text></view>
-          <view class="info-item" wx:if="{{item.status === 'resolved'}}"><text>已解决</text></view>
-          <view class="info-item" wx:if="{{item.status === 'expired'}}"><text>已过期</text></view>
+          <view class="info-item"><text>地点 · {{item.locationName || '未填写'}}</text></view>
+          <view class="info-item info-status" wx:if="{{item.status === 'processing'}}"><text>处理中</text></view>
+          <view class="info-item info-status" wx:if="{{item.status === 'resolved'}}"><text>已解决</text></view>
+          <view class="info-item info-status" wx:if="{{item.status === 'expired' || isTimeExpired}}"><text>已过期</text></view>
         </view>
+        <view class="detail-review-link" wx:if="{{isOwner && item.status === 'processing'}}" bindtap="goApplications">查看申请记录 ›</view>
         <view class="tag-row" wx:if="{{item.tagList.length}}">
           <text class="item-tag" wx:for="{{item.tagList}}" wx:key="*this">{{item}}</text>
         </view>
@@ -32,15 +39,16 @@
           <text class="section-title">详细描述</text>
           <text class="detail-desc">{{item.description}}</text>
         </view>
+        <view class="privacy-tip">为保护双方隐私，请使用申请和站内私信沟通，不要在公开评论中留下电话或精确位置。</view>
         <view class="detail-section comments-section" wx:if="{{item.type === 'lost'}}">
-          <text class="section-title">公开评论 ({{comments.length}})</text>
+          <text class="section-title">公开线索 · {{comments.length}}</text>
           <view wx:if="{{commentError}}" class="comment-empty">
             <text>{{commentError}}</text>
-            <button size="mini" bindtap="retryComments">重试</button>
+            <button class="comment-retry" size="mini" bindtap="retryComments">重试</button>
           </view>
-          <view class="comment-input-wrap" wx:if="{{item.status === 'active' && !isOwner && isAuthenticated}}">
+          <view class="comment-input-wrap" wx:if="{{canInteract && !isOwner && isAuthenticated}}">
             <textarea class="comment-input" placeholder="公开评论，请勿填写敏感信息" value="{{commentContent}}" bindinput="onCommentInput" maxlength="500" />
-            <view class="comment-submit" bindtap="submitComment">发表</view>
+            <view class="comment-submit {{commentSubmitting ? 'action-disabled' : ''}}" bindtap="submitComment">{{commentSubmitting ? '发表中' : '发表'}}</view>
           </view>
           <view class="comment-list" wx:if="{{!commentError && comments.length}}">
             <view class="comment-item" wx:for="{{comments}}" wx:key="id">
@@ -52,21 +60,51 @@
         </view>
       </view>
     </scroll-view>
-    <view class="action-bar" wx:if="{{!isOwner && item.status === 'active'}}">
-      <view class="action-btn action-btn-primary" bindtap="apply">{{item.type === 'found' ? '申请认领' : '提供线索'}}</view>
+    <view class="action-bar" wx:if="{{authLoading && canInteract}}">
+      <view class="action-btn action-btn-secondary action-disabled">正在核验身份...</view>
     </view>
-    <view class="action-bar" wx:if="{{isOwner && item.status === 'active'}}">
+    <view class="action-bar" wx:if="{{authError && canInteract}}">
+      <view class="action-btn action-btn-secondary" bindtap="refreshAuthStatus">身份核验失败 · 点击重试</view>
+    </view>
+    <view class="action-bar" wx:if="{{!authLoading && !authError && !isOwner && canInteract}}">
+      <view wx:if="{{applicationStatus}}" class="action-btn action-btn-secondary" bindtap="goToMyApplications">{{applicationStatus === 'pending' ? '已提交申请 · 查看进度' : '查看我的申请记录'}}</view>
+      <view wx:else class="action-btn action-btn-primary {{applying || applicationLoading ? 'action-disabled' : ''}}" bindtap="apply">{{applicationLoading ? '正在核对申请...' : applicationLookupError ? '核对失败 · 点此重试' : applying ? '提交中...' : item.type === 'found' ? '申请认领' : '提供线索'}}</view>
+    </view>
+    <view class="action-bar" wx:if="{{!authLoading && !authError && !isOwner && !canInteract && applicationStatus}}">
+      <view class="action-btn action-btn-secondary" bindtap="goToMyApplications">{{applicationStatus === 'accepted' ? '申请已通过 · 查看私信入口' : '查看我的申请记录'}}</view>
+    </view>
+    <view class="action-bar" wx:if="{{isOwner && item.status === 'active' && !isTimeExpired}}">
       <view class="action-btn action-btn-secondary" bindtap="goApplications">查看申请</view>
-      <view class="action-btn action-btn-primary" bindtap="markResolved">结案</view>
-      <view class="action-btn action-btn-secondary" wx:if="{{canRenew}}" bindtap="renewItem">延期</view>
+      <view class="action-btn action-btn-primary {{ownerAction ? 'action-disabled' : ''}}" bindtap="markResolved">{{ownerAction === 'resolve' ? '处理中...' : '结案'}}</view>
+      <view class="action-btn action-btn-secondary {{ownerAction ? 'action-disabled' : ''}}" wx:if="{{canRenew}}" bindtap="renewItem">{{ownerAction === 'renew' ? '延期中...' : '延期'}}</view>
     </view>
     <view class="action-bar" wx:if="{{isOwner && item.status === 'processing'}}">
-      <view class="action-btn action-btn-secondary" bindtap="goApplications">查看申请</view>
-      <view class="action-btn action-btn-secondary" bindtap="reopenItem">重新开放</view>
-      <view class="action-btn action-btn-primary" bindtap="markResolved">结案</view>
+      <view class="action-btn action-btn-secondary" bindtap="goConversations">私信会话</view>
+      <view class="action-btn action-btn-secondary {{ownerAction ? 'action-disabled' : ''}}" bindtap="reopenItem">{{ownerAction === 'reopen' ? '处理中...' : '重新开放'}}</view>
+      <view class="action-btn action-btn-primary {{ownerAction ? 'action-disabled' : ''}}" bindtap="markResolved">{{ownerAction === 'resolve' ? '处理中...' : '结案'}}</view>
     </view>
-    <view class="action-bar" wx:if="{{isOwner && item.status === 'expired'}}">
-      <view class="action-btn action-btn-primary" bindtap="renewItem">延期</view>
+    <view class="action-bar" wx:if="{{isOwner && (item.status === 'expired' || isTimeExpired)}}">
+      <view class="action-btn action-btn-secondary" bindtap="goApplications">查看申请</view>
+      <view class="action-btn action-btn-secondary {{ownerAction ? 'action-disabled' : ''}}" bindtap="renewItem">{{ownerAction === 'renew' ? '延期中...' : '延期'}}</view>
+      <view class="action-btn action-btn-primary {{ownerAction ? 'action-disabled' : ''}}" bindtap="markResolved">结案</view>
+    </view>
+    <view class="application-overlay" wx:if="{{applicationSheetOpen}}">
+      <view class="application-mask" bindtap="closeApplicationSheet"></view>
+      <view class="application-sheet">
+        <view class="application-sheet-handle"></view>
+        <view class="application-sheet-header">
+          <view>
+            <text class="application-sheet-eyebrow">私密申请 · 仅发布者可见</text>
+            <text class="application-sheet-title">{{item.type === 'found' ? '申请认领' : '提供线索'}}</text>
+          </view>
+          <view class="application-sheet-close" bindtap="closeApplicationSheet">✕</view>
+        </view>
+        <text class="application-sheet-guide">{{item.type === 'found' ? '描述只有失主知道的物品特征，方便发布者核对。' : '说明你掌握的时间、地点或物品特征，帮助发布者寻找。'}}</text>
+        <textarea class="application-sheet-input" value="{{applicationDraft}}" bindinput="onApplicationInput" disabled="{{applying}}" maxlength="500" placeholder="{{item.type === 'found' ? '例如：外壳划痕、物品内的标记等' : '例如：在哪里看到、物品有什么特征'}}" />
+        <view class="application-sheet-count">{{applicationDraft.length}} / 500</view>
+        <view class="application-sheet-privacy">仅发布者能查看这份申请。请勿填写电话或精确位置，批准后可通过站内私信沟通。</view>
+        <view class="application-sheet-submit {{applying ? 'action-disabled' : ''}}" bindtap="submitApplication">{{applying ? '提交中...' : '发送申请'}}</view>
+      </view>
     </view>
   </block>
 </view>

@@ -24,10 +24,23 @@ public class CertificationServiceImpl implements CertificationService {
     }
 
     @Override
+    public Certification lockById(Long id) {
+        return certificationMapper.lockById(id);
+    }
+
+    @Override
     @Transactional
     public Certification update(Certification certification) {
         certificationMapper.updateById(certification);
         return certification;
+    }
+
+    @Override
+    @Transactional
+    public void resubmit(Long id, String realName, String studentId, String cardPhoto) {
+        if (certificationMapper.resetForResubmission(id, realName, studentId, cardPhoto) != 1) {
+            throw new IllegalStateException("认证状态已变化，请刷新后重试");
+        }
     }
 
     @Override

@@ -1,11 +1,14 @@
 package com.example.lostfound.controller;
 
 import com.example.lostfound.entity.Item;
+import com.example.lostfound.entity.Application;
 import com.example.lostfound.service.ApplicationService;
 import com.example.lostfound.service.ItemService;
+import com.example.lostfound.util.RequestId;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/applications")
@@ -31,6 +34,17 @@ public class ApplicationController {
         return ResponseEntity.ok(applications.findByApplicantId(userId));
     }
 
+    @GetMapping("/my/item/{itemId}")
+    public ResponseEntity<?> mineForItem(@RequestAttribute("userId") Long userId, @PathVariable Long itemId) {
+        Item item = items.findById(itemId);
+        if (item == null) return ResponseEntity.notFound().build();
+        String type = "found".equals(item.getType()) ? "claim" : "help";
+        Application application = applications.findByItemAndApplicant(itemId, userId, type);
+        Map<String, Object> response = new HashMap<>();
+        response.put("application", application);
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping
     public ResponseEntity<?> submit(@RequestAttribute("userId") Long userId,
                                     @RequestBody Map<String, Object> body) {
@@ -38,7 +52,7 @@ public class ApplicationController {
             throw new IllegalArgumentException("仅接受 itemId 和 content");
         }
         Object rawId = body.get("itemId");
-        Long itemId = rawId instanceof Number number ? number.longValue() : null;
+        Long itemId = RequestId.fromNumber(rawId, "itemId");
         Object rawContent = body.get("content");
         String content = rawContent instanceof String text ? text : null;
         return ResponseEntity.ok(Map.of("success", true, "application",

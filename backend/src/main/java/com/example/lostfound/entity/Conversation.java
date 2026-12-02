@@ -31,4 +31,8 @@ public class Conversation {
     private LocalDateTime closedAt;
     @TableField(exist = false)
     private String itemTitle;
+    @TableField(exist = false)
+    private LocalDateTime lastActivityAt;
+    @TableField(exist = false)
+    private Long unreadCount;
 }

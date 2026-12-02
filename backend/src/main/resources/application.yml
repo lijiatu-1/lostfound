@@ -5,6 +5,9 @@ app:
   public-api-base-url: ${PUBLIC_API_BASE_URL}
 
 spring:
+  jackson:
+    # Jackson 3 remains the mapper; preserve Boot 3 JSON wire defaults during migration.
+    use-jackson2-defaults: true
   profiles:
     default: prod
   datasource:
@@ -37,8 +40,11 @@ jwt:
 wechat:
   appid: ${WECHAT_APPID}
   secret: ${WECHAT_SECRET}
+  connect-timeout: ${WECHAT_CONNECT_TIMEOUT:3s}
+  read-timeout: ${WECHAT_READ_TIMEOUT:5s}
 zhipu:
   api-key: ${ZHIPU_API_KEY:}
+  model: ${ZHIPU_MODEL:glm-4.6v-flash}
 ai:
   daily-limit: ${AI_DAILY_LIMIT:5}
   enabled: ${AI_ENABLED:false}

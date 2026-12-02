@@ -11,9 +11,41 @@
       "disablePlugins": [],
       "outputPath": ""
     },
-    "useCompilerPlugins": false
+    "useCompilerPlugins": false,
+    "compileWorklet": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "condition": false,
+    "swc": false,
+    "disableSWC": true
   },
   "compileType": "miniprogram",
+  "watchOptions": {
+    "ignore": [
+      "backend/**/*",
+      "uploads/**/*",
+      "tests/**/*",
+      "scripts/**/*",
+      ".git/**/*",
+      ".github/**/*",
+      ".idea/**/*",
+      ".vscode/**/*",
+      ".claude/**/*",
+      ".codemap/**/*",
+      ".env*",
+      "**/*.md",
+      "**/*.ps1",
+      "**/*.py",
+      "**/*.log",
+      "**/*.pem",
+      "**/*.key",
+      "**/*.sql"
+    ]
+  },
   "simulatorPluginLibVersion": {},
   "packOptions": {
     "ignore": [
@@ -26,16 +58,97 @@
         "type": "folder"
       },
       {
-        "value": "*.md",
+        "value": ".git",
+        "type": "folder"
+      },
+      {
+        "value": ".github",
+        "type": "folder"
+      },
+      {
+        "value": ".idea",
+        "type": "folder"
+      },
+      {
+        "value": ".vscode",
+        "type": "folder"
+      },
+      {
+        "value": ".claude",
+        "type": "folder"
+      },
+      {
+        "value": ".codemap",
+        "type": "folder"
+      },
+      {
+        "value": "scripts",
+        "type": "folder"
+      },
+      {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": ".env",
+        "type": "prefix"
+      },
+      {
+        "value": "project.private.config.json",
+        "type": "file"
+      },
+      {
+        "value": "pages/index/index-simple.js",
+        "type": "file"
+      },
+      {
+        "value": "utils/runtime-config.example.js",
+        "type": "file"
+      },
+      {
+        "value": ".gitignore",
+        "type": "file"
+      },
+      {
+        "value": ".codemapignore",
+        "type": "file"
+      },
+      {
+        "value": ".codemap.json",
+        "type": "file"
+      },
+      {
+        "value": ".md",
         "type": "suffix"
       },
       {
-        "value": "*.ps1",
+        "value": ".ps1",
+        "type": "suffix"
+      },
+      {
+        "value": ".py",
+        "type": "suffix"
+      },
+      {
+        "value": ".log",
+        "type": "suffix"
+      },
+      {
+        "value": ".pem",
+        "type": "suffix"
+      },
+      {
+        "value": ".key",
+        "type": "suffix"
+      },
+      {
+        "value": ".sql",
         "type": "suffix"
       }
     ],
     "include": []
   },
   "appid": "wx161d667f97b15ac1",
-  "editorSetting": {}
+  "editorSetting": {},
+  "libVersion": "3.15.2"
 }

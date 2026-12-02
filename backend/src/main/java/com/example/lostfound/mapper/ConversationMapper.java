@@ -6,9 +6,21 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import java.util.List;
 
 @Mapper
 public interface ConversationMapper extends BaseMapper<Conversation> {
+    @Select("SELECT c.*, COALESCE(last_message.created_at, c.created_at) AS last_activity_at, "
+            + "(SELECT COUNT(*) FROM chat_messages unread WHERE unread.conversation_id = c.id "
+            + "AND unread.sender_id <> #{userId} AND unread.id > "
+            + "CASE WHEN c.publisher_id = #{userId} THEN c.publisher_read_id ELSE c.applicant_read_id END) AS unread_count "
+            + "FROM conversations c "
+            + "LEFT JOIN chat_messages last_message ON last_message.id = "
+            + "(SELECT MAX(m.id) FROM chat_messages m WHERE m.conversation_id = c.id) "
+            + "WHERE c.publisher_id = #{userId} OR c.applicant_id = #{userId} "
+            + "ORDER BY last_activity_at DESC, c.id DESC")
+    List<Conversation> listForUserByActivity(@Param("userId") Long userId);
+
     @Select("SELECT * FROM conversations WHERE id = #{id} FOR UPDATE")
     Conversation lockById(@Param("id") Long id);
 

@@ -9,9 +9,10 @@ public interface ConversationService {
     Conversation createForAcceptedApplication(Application application, Long publisherId);
     List<Conversation> listForUser(Long userId);
     Conversation requireParticipant(Long conversationId, Long userId);
-    List<ChatMessage> listMessages(Long conversationId, Long userId, int limit);
+    record MessagePage(List<ChatMessage> messages, boolean hasMore) {}
+    MessagePage listMessages(Long conversationId, Long userId, int limit, Long beforeId);
     ChatMessage send(Long conversationId, Long userId, String content);
-    void markRead(Long conversationId, Long userId);
+    void markRead(Long conversationId, Long userId, Long messageId);
     void closeByItemId(Long itemId);
     long countUnread(Long userId);
 }

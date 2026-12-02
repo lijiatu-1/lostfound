@@ -8,8 +8,10 @@ import com.example.lostfound.service.ConversationService;
 import com.example.lostfound.service.ItemService;
 import com.example.lostfound.service.MediaAssetService;
 import com.example.lostfound.service.UserService;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.lostfound.util.RequestId;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,11 +37,11 @@ public class ItemController {
     private final ApplicationService applications;
     private final ConversationService conversations;
     private final MediaAssetService mediaAssets;
-    private final ObjectMapper json;
+    private final JsonMapper json;
 
     public ItemController(ItemService items, ItemMapper itemMapper, UserService users,
                           ApplicationService applications, ConversationService conversations,
-                          MediaAssetService mediaAssets, ObjectMapper json) {
+                          MediaAssetService mediaAssets, JsonMapper json) {
         this.items = items;
         this.itemMapper = itemMapper;
         this.users = users;
@@ -59,7 +61,7 @@ public class ItemController {
         int safeSize = Math.min(Math.max(pageSize, 1), 100);
         Page<Item> result = keyword == null || keyword.isBlank()
                 ? items.findActiveItems(type, category, safePage, safeSize)
-                : items.search(keyword, safePage, safeSize);
+                : items.search(keyword, type, category, safePage, safeSize);
         return ResponseEntity.ok(Map.of("items", result.getRecords().stream().map(this::redactPublicText).toList(), "total", result.getTotal(),
                 "page", result.getCurrent(), "pageSize", result.getSize()));
     }
@@ -71,18 +73,23 @@ public class ItemController {
     public ResponseEntity<?> search(@RequestParam String keyword,
                                     @RequestParam(defaultValue = "1") int page,
                                     @RequestParam(defaultValue = "20") int pageSize) {
-        Page<Item> result = items.search(keyword, Math.max(page, 1), Math.min(Math.max(pageSize, 1), 100));
+        Page<Item> result = items.search(keyword, null, null, Math.max(page, 1), Math.min(Math.max(pageSize, 1), 100));
         return ResponseEntity.ok(Map.of("items", result.getRecords().stream().map(this::redactPublicText).toList(), "total", result.getTotal(),
                 "page", result.getCurrent(), "pageSize", result.getSize()));
     }
 
     @GetMapping("/my")
     public ResponseEntity<?> mine(@RequestAttribute("userId") Long userId,
+                                  @RequestParam(required = false) String status,
                                   @RequestParam(defaultValue = "1") int page,
                                   @RequestParam(defaultValue = "20") int pageSize) {
-        Page<Item> result = items.findByPublisherId(userId, Math.max(page, 1), Math.min(Math.max(pageSize, 1), 100));
+        if (status != null && !Set.of("active", "processing", "resolved", "expired").contains(status)) {
+            throw new IllegalArgumentException("status 无效");
+        }
+        Page<Item> result = items.findByPublisherId(userId, status, Math.max(page, 1), Math.min(Math.max(pageSize, 1), 100));
         return ResponseEntity.ok(Map.of("items", result.getRecords().stream().map(this::redactPublicText).toList(), "total", result.getTotal(),
-                "page", result.getCurrent(), "pageSize", result.getSize()));
+                "page", result.getCurrent(), "pageSize", result.getSize(),
+                "resolvedCount", itemMapper.countResolvedByPublisherId(userId)));
     }
 
     @GetMapping("/{id}")
@@ -105,7 +112,7 @@ public class ItemController {
         item.setType(type);
         applyEditableFields(item, body, userId, true);
         items.save(item);
-        return ResponseEntity.ok(Map.of("success", true, "item", item));
+        return ResponseEntity.ok(Map.of("success", true, "item", redactPublicText(item)));
     }
 
     @PutMapping("/{id}")
@@ -116,10 +123,13 @@ public class ItemController {
         rejectUnknownFields(body, EDIT_FIELDS);
         Item item = itemMapper.lockById(id);
         requireOwner(item, userId);
-        if (!"active".equals(item.getStatus())) throw new IllegalStateException("只有公示中的物品可编辑");
+        if (!"active".equals(item.getStatus()) || item.getExpireAt() == null
+                || !item.getExpireAt().isAfter(LocalDateTime.now())) {
+            throw new IllegalStateException("只有未过期的公示物品可编辑，请先延期");
+        }
         applyEditableFields(item, body, userId, false);
         items.update(item);
-        return ResponseEntity.ok(Map.of("success", true, "item", item));
+        return ResponseEntity.ok(Map.of("success", true, "item", redactPublicText(item)));
     }
 
     @PostMapping("/{id}/resolve")
@@ -127,14 +137,15 @@ public class ItemController {
     public ResponseEntity<?> resolve(@RequestAttribute("userId") Long userId, @PathVariable Long id) {
         Item item = itemMapper.lockById(id);
         requireOwner(item, userId);
-        if (!"active".equals(item.getStatus()) && !"processing".equals(item.getStatus())) {
+        if (!"active".equals(item.getStatus()) && !"processing".equals(item.getStatus())
+                && !"expired".equals(item.getStatus())) {
             throw new IllegalStateException("当前状态不能结案");
         }
         item.setStatus("resolved");
         items.update(item);
         applications.closePendingByItemId(id);
         conversations.closeByItemId(id);
-        return ResponseEntity.ok(Map.of("success", true, "item", item));
+        return ResponseEntity.ok(Map.of("success", true, "item", redactPublicText(item)));
     }
 
     @PostMapping("/{id}/reopen")
@@ -149,7 +160,7 @@ public class ItemController {
             item.setExpireAt(LocalDateTime.now().plusDays(7));
         }
         items.update(item);
-        return ResponseEntity.ok(Map.of("success", true, "item", item));
+        return ResponseEntity.ok(Map.of("success", true, "item", redactPublicText(item)));
     }
 
     @PostMapping("/{id}/renew")
@@ -167,7 +178,7 @@ public class ItemController {
         item.setStatus("active");
         item.setExpireAt(LocalDateTime.now().plusDays(7));
         items.update(item);
-        return ResponseEntity.ok(Map.of("success", true, "item", item));
+        return ResponseEntity.ok(Map.of("success", true, "item", redactPublicText(item)));
     }
 
     @DeleteMapping("/{id}")
@@ -229,7 +240,7 @@ public class ItemController {
                 tags.add(text.trim());
             }
             try { item.setTags(json.writeValueAsString(tags)); }
-            catch (JsonProcessingException e) { throw new IllegalStateException("标签保存失败", e); }
+            catch (JacksonException e) { throw new IllegalStateException("标签保存失败", e); }
         }
     }
 
@@ -238,9 +249,7 @@ public class ItemController {
         if (!(raw instanceof List<?> values)) throw new IllegalArgumentException("imageAssetIds 必须是数组");
         List<Long> result = new ArrayList<>();
         for (Object value : values) {
-            if (value instanceof Number number) result.add(number.longValue());
-            else if (value instanceof String text && text.matches("[0-9]+")) result.add(Long.valueOf(text));
-            else throw new IllegalArgumentException("图片资产 ID 无效");
+            result.add(RequestId.fromNumberOrString(value, "图片资产 ID"));
         }
         return result;
     }
@@ -270,11 +279,45 @@ public class ItemController {
     private Item redactPublicText(Item item) {
         Item view = new Item();
         BeanUtils.copyProperties(item, view);
+        List<Long> safeImages = new ArrayList<>();
+        boolean hasLegacyImages = false;
+        String originalImages = item.getImages();
+        if (originalImages != null && !originalImages.isBlank()) {
+            try {
+                JsonNode references = json.readTree(originalImages);
+                if (!references.isArray()) {
+                    hasLegacyImages = true;
+                } else {
+                    for (JsonNode reference : references) {
+                        Long assetId = managedAssetId(reference);
+                        if (assetId == null) hasLegacyImages = true;
+                        else safeImages.add(assetId);
+                    }
+                }
+            } catch (JacksonException e) {
+                hasLegacyImages = true;
+            }
+        }
+        try { view.setImages(json.writeValueAsString(safeImages)); }
+        catch (JacksonException e) { throw new IllegalStateException("图片信息处理失败", e); }
+        view.setLegacyImagesPresent(hasLegacyImages);
         view.setTitle(maskPhone(view.getTitle()));
         view.setDescription(maskPhone(view.getDescription()));
         view.setLocationName(maskPhone(view.getLocationName()));
         view.setTags(maskPhone(view.getTags()));
         return view;
+    }
+
+    private Long managedAssetId(JsonNode reference) {
+        if (reference.isIntegralNumber() && reference.canConvertToLong()) {
+            long id = reference.longValue();
+            return id > 0 ? id : null;
+        }
+        if (reference.isString() && reference.asString().matches("[1-9][0-9]*")) {
+            try { return Long.valueOf(reference.asString()); }
+            catch (NumberFormatException ignored) { return null; }
+        }
+        return null;
     }
 
     private String maskPhone(String value) {

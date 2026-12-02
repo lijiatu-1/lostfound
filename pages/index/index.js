@@ -1,28 +1,33 @@
-import { itemApi, resolveAssetUrl } from '../../utils/api.js'
+import { itemApi, resolveAssetUrl, cacheLocalItemPreview } from '../../utils/api.js'
 import { formatTimeAgo } from '../../utils/formatTime.js'
+import { openNewPublish } from '../../utils/publishNavigation.js'
 
 Page({
   data: {
     currentTab: 0,
     currentCategory: '',
     keyword: '',
+    submittedKeyword: '',
     categories: [],
     items: [],
     filteredList: [],
     loading: true,
     error: '',
-    isRefreshing: false
+    isRefreshing: false,
+    page: 1,
+    total: null,
+    hasMore: false,
+    loadingMore: false,
+    loadMoreError: ''
   },
 
   onLoad() {
     this.loadCategories()
-    this.loadItems()
   },
 
   onShow() {
-    if (this.data.items.length === 0) {
-      this.loadItems()
-    }
+    // 返回首页时重新获取列表，避免发布、结案或重新开放后显示旧状态。
+    this.loadItems()
   },
 
   onPullDownRefresh() {
@@ -49,17 +54,30 @@ Page({
   },
 
   loadItems() {
-    this.setData({ loading: true, error: '' })
+    const requestId = (this.itemsRequestId || 0) + 1
+    this.itemsRequestId = requestId
+    this.setData({ loading: true, loadingMore: false, error: '', loadMoreError: '', hasMore: false })
+    return this.fetchItems(1, requestId)
+  },
+
+  loadMore() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return
+    this.setData({ loadingMore: true, loadMoreError: '' })
+    return this.fetchItems(this.data.page + 1, this.itemsRequestId)
+  },
+
+  fetchItems(page, requestId) {
     const type = this.data.currentTab === 1 ? 'lost' : (this.data.currentTab === 2 ? 'found' : '')
-    const params = {}
+    const params = { page, pageSize: 20 }
     if (type) params.type = type
-    if (this.data.keyword) params.keyword = this.data.keyword
+    if (this.data.submittedKeyword) params.keyword = this.data.submittedKeyword
     if (this.data.currentCategory) params.category = this.data.currentCategory
 
-    itemApi.getItems(params)
+    return itemApi.getItems(params)
       .then(res => {
-        const list = (res && res.items) || res || []
-        const items = list.map(item => {
+        if (requestId !== this.itemsRequestId) return
+        const list = Array.isArray(res) ? res : ((res && res.items) || [])
+        const incoming = list.map(item => {
           if (item.createdAt) {
             item.timeAgo = formatTimeAgo(item.createdAt)
           }
@@ -68,13 +86,28 @@ Page({
           }
           return item
         })
-        this.setData({ items, filteredList: items, loading: false, isRefreshing: false, error: '' })
-        wx.stopPullDownRefresh()
+        const items = page === 1 ? incoming : this.data.items.concat(incoming)
+        const total = res && !Array.isArray(res) && Number.isFinite(Number(res.total))
+          ? Number(res.total) : null
+        this.setData({
+          items, filteredList: items, page, total,
+          hasMore: total === null ? list.length === 20 : list.length > 0 && items.length < total,
+          loading: false, loadingMore: false, isRefreshing: false,
+          error: '', loadMoreError: ''
+        })
       })
       .catch(err => {
+        if (requestId !== this.itemsRequestId) return
         console.error('加载列表失败:', err)
-        this.setData({ items: [], filteredList: [], loading: false, isRefreshing: false, error: err.message || '加载失败，请重试' })
-        wx.stopPullDownRefresh()
+        if (page === 1) {
+          this.setData({ items: [], filteredList: [], page: 1, total: null, hasMore: false,
+            loading: false, loadingMore: false, isRefreshing: false, error: err.message || '加载失败，请重试' })
+        } else {
+          this.setData({ loadingMore: false, loadMoreError: err.message || '加载更多失败，请重试' })
+        }
+      })
+      .finally(() => {
+        if (page === 1 && requestId === this.itemsRequestId) wx.stopPullDownRefresh()
       })
   },
 
@@ -86,6 +119,22 @@ Page({
     } catch (e) {
       return []
     }
+  },
+
+  onItemImageError(e) {
+    const { id, src } = e.currentTarget.dataset
+    const updateMatching = change => list => list.map(item => (
+      String(item.id) === String(id) && item.imageList && item.imageList[0] === src
+        ? change(item) : item
+    ))
+    const update = change => {
+      const map = updateMatching(change)
+      this.setData({ items: map(this.data.items), filteredList: map(this.data.filteredList) })
+    }
+    update(item => ({ ...item, imageLoadFailed: true }))
+    cacheLocalItemPreview(src).then(localPath => {
+      update(item => ({ ...item, imageList: [localPath, ...item.imageList.slice(1)], imageLoadFailed: false }))
+    }).catch(() => {})
   },
 
   switchTab(e) {
@@ -106,18 +155,21 @@ Page({
     this.setData({ keyword: e.detail.value })
   },
 
-  onSearchConfirm() {
-    this.loadItems()
+  onSearchConfirm(e) {
+    const keyword = e && e.detail && typeof e.detail.value === 'string'
+      ? e.detail.value : this.data.keyword
+    this.setData({ keyword, submittedKeyword: keyword.trim() })
+    return this.loadItems()
   },
 
   clearSearch() {
-    this.setData({ keyword: '' }, () => {
+    this.setData({ keyword: '', submittedKeyword: '' }, () => {
       this.loadItems()
     })
   },
 
   filterItems() {
-    const keyword = this.data.keyword ? this.data.keyword.toLowerCase() : ''
+    const keyword = this.data.submittedKeyword ? this.data.submittedKeyword.toLowerCase() : ''
     let list = [...this.data.items]
 
     if (this.data.currentTab === 1) {
@@ -142,9 +194,8 @@ Page({
     })
   },
 
-  goToPublish() {
-    wx.switchTab({
-      url: '/pages/publish/publish'
-    })
+  goToPublish(e) {
+    const type = e && e.currentTarget && e.currentTarget.dataset.type
+    openNewPublish(type)
   }
 })

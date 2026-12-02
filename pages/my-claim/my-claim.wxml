@@ -1,28 +1,35 @@
 <view class="container">
   <view class="page-header">
+    <text class="page-eyebrow">认领与线索</text>
     <text class="page-title">我的申请</text>
+    <text class="page-subtitle">查看每条认领申请与线索的处理进展</text>
   </view>
 
   <scroll-view scroll-y class="claim-list">
-    <view class="claim-card" wx:for="{{claimList}}" wx:key="id" bindtap="goToDetail" data-item-id="{{item.itemId}}">
+    <view class="empty-state" wx:if="{{loading}}"><text class="empty-text">正在加载申请记录...</text></view>
+    <view class="empty-state" wx:elif="{{error}}"><text class="empty-text">{{error}}</text><button class="retry-action" bindtap="retry">重试</button></view>
+    <view class="conversation-error" wx:elif="{{conversationError}}" bindtap="retry">{{conversationError}} · 点击重试</view>
+    <block wx:if="{{!loading && !error}}">
+    <view class="claim-card" wx:for="{{claimList}}" wx:key="id" bindtap="goToDetail" data-application-id="{{item.id}}">
       <view class="card-content">
         <view class="card-header">
-          <text class="tag {{item.type === 'help' ? 'tag-help' : 'tag-claim'}}">{{item.type === 'help' ? '帮助' : '认领'}}</text>
+          <text class="tag {{item.type === 'help' || item.type === 'clue' ? 'tag-help' : 'tag-claim'}}">{{item.type === 'help' || item.type === 'clue' ? '提供线索' : '申请认领'}}</text>
           <text class="status-tag status-{{item.status}}">{{item.statusText}}</text>
         </view>
-        <text class="card-title">{{item.content}}</text>
+        <text class="card-title">{{item.itemTitle || '物品已移除'}}</text>
+        <text wx:if="{{item.itemRemoved}}" class="removed-note">物品已移除 · 申请历史仅供查看</text>
+        <text class="card-summary">我的申请 · {{item.content}}</text>
         <text class="card-info">{{item.timeAgo}}</text>
-        <button wx:if="{{item.conversationId}}" size="mini" catchtap="goToChat" data-id="{{item.conversationId}}">打开私信</button>
+        <button wx:if="{{item.conversationId}}" class="chat-link" catchtap="goToChat" data-id="{{item.conversationId}}">打开私信 ›</button>
       </view>
     </view>
 
-    <view class="empty-state" wx:if="{{error}}">
-      <text class="empty-text">{{error}}</text>
-      <button bindtap="retry">重试</button>
+    <view class="empty-state" wx:if="{{claimList.length === 0}}">
+      <text class="empty-icon">申</text>
+      <text class="empty-text">还没有申请记录</text>
+      <text class="empty-desc">浏览校园里的失物与招领，找到相关物品后可提交申请。</text>
+      <button class="empty-action" bindtap="goExplore">去发现线索</button>
     </view>
-    <view class="empty-state" wx:elif="{{claimList.length === 0}}">
-      <text class="empty-icon">🤝</text>
-      <text class="empty-text">暂无申请记录</text>
-    </view>
+    </block>
   </scroll-view>
 </view>

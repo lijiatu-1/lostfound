@@ -1,7 +1,12 @@
 package com.example.lostfound.config;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.lostfound.entity.*;
+import com.example.lostfound.mapper.ItemMapper;
 import com.example.lostfound.service.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -13,29 +18,50 @@ import java.util.List;
 @Profile("dev")
 public class DataInitializer implements CommandLineRunner {
 
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+
+    /**
+     * 发现页为空时可续期的原始演示帖，按发布者 openid + 标题确定性识别。
+     * 故意保留为过期／删除的“U盘”和已解决的“篮球”不在此列，用户后来
+     * 新建的同名或其它物品也不会被匹配。
+     */
+    private static final List<RefreshableSeed> REFRESHABLE_SEEDS = List.of(
+            new RefreshableSeed("mock_openid_demo", "苹果AirPods Pro蓝牙耳机", 25),
+            new RefreshableSeed("mock_openid_demo", "华为Mate40手机", 3 * 60),
+            new RefreshableSeed("mock_openid_user2", "学生证", 24 * 60),
+            new RefreshableSeed("mock_openid_user2", "蓝色钱包", 45),
+            new RefreshableSeed("mock_openid_demo", "小米充电宝", 5 * 60),
+            new RefreshableSeed("mock_openid_user2", "雨伞", 2 * 24 * 60),
+            new RefreshableSeed("mock_openid_user2", "水杯", 6 * 60)
+    );
+
     private final UserService userService;
     private final ItemService itemService;
     private final ApplicationService applicationService;
     private final MessageService messageService;
     private final CommentService commentService;
+    private final ItemMapper itemMapper;
 
     public DataInitializer(UserService userService, ItemService itemService,
                            ApplicationService applicationService, MessageService messageService,
-                           CommentService commentService) {
+                           CommentService commentService, ItemMapper itemMapper) {
         this.userService = userService;
         this.itemService = itemService;
         this.applicationService = applicationService;
         this.messageService = messageService;
         this.commentService = commentService;
+        this.itemMapper = itemMapper;
     }
 
     @Override
     public void run(String... args) {
-        User existing = userService.findByOpenid("mock_openid_demo");
-        if (existing != null) {
-            return;
+        if (userService.findByOpenid("mock_openid_demo") == null) {
+            seedDemoData();
         }
+        refreshDemoItemsIfNeeded();
+    }
 
+    private void seedDemoData() {
         // 创建3个用户（user1 为管理员）
         User user1 = createUser("mock_openid_demo", "张同学", "authorized", "admin", "张三", "2023001001");
         User user2 = createUser("mock_openid_user2", "李同学", "authorized", "user", "李四", "2023001002");
@@ -173,6 +199,43 @@ public class DataInitializer implements CommandLineRunner {
 
         // 给user3（未认证）也创建一条消息
         messageService.sendSystemNotice(user3.getId(), "欢迎使用失物招领平台", "完成校园卡认证后即可发布和评论失物信息。");
+    }
+
+    /**
+     * dev 演示兜底：发现页完全没有“active 且未过期”的物品时，只把原始
+     * 演示帖续期为可见状态，并把 created_at 平移到近期，保持“几分钟前／
+     * 几小时前”的时间观感。已有任何有效物品时整体跳过，避免覆盖正常
+     * 状态；不删除数据、不改用户，也不触碰非种子物品。
+     */
+    private void refreshDemoItemsIfNeeded() {
+        LocalDateTime now = LocalDateTime.now();
+        Long discoverable = itemMapper.selectCount(new QueryWrapper<Item>()
+                .eq("status", "active")
+                .gt("expire_at", now));
+        if (discoverable != null && discoverable > 0) {
+            return;
+        }
+
+        int refreshed = 0;
+        for (RefreshableSeed seed : REFRESHABLE_SEEDS) {
+            User publisher = userService.findByOpenid(seed.publisherOpenid());
+            if (publisher == null) {
+                continue;
+            }
+            UpdateWrapper<Item> update = new UpdateWrapper<>();
+            update.eq("publisher_id", publisher.getId())
+                    .eq("title", seed.title())
+                    .set("status", "active")
+                    .set("expire_at", now.plusDays(7))
+                    .set("created_at", now.minusMinutes(seed.createdMinutesAgo()));
+            refreshed += itemMapper.update(null, update);
+        }
+        if (refreshed > 0) {
+            log.info("dev 演示数据：发现页无有效物品，已刷新 {} 条原始演示帖", refreshed);
+        }
+    }
+
+    private record RefreshableSeed(String publisherOpenid, String title, long createdMinutesAgo) {
     }
 
     private User createUser(String openid, String nickname, String status, String role, String realName, String studentId) {

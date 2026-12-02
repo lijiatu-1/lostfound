@@ -1,17 +1,24 @@
 <view class="container">
   <view class="page-header">
+    <text class="page-eyebrow">校园身份 · 认证审核</text>
     <text class="page-title">认证审核</text>
+    <text class="page-subtitle">核对校园卡与申请资料，确认后再操作。</text>
   </view>
 
   <view wx:if="{{isLoading}}" class="loading-wrap">
-    <text class="loading-text">加载中...</text>
+    <text class="loading-text">正在加载待审核资料...</text>
   </view>
 
-  <view wx:elif="{{error}}" class="empty-state">{{error}}<button bindtap="retry">重试</button></view>
+  <view wx:elif="{{error}}" class="empty-state error-state">
+    <text class="state-icon">!</text>
+    <text class="empty-text">审核申请暂不可用</text>
+    <text class="state-detail">{{error}}</text>
+    <button class="state-retry" bindtap="retry">重新获取</button>
+  </view>
   <scroll-view wx:else scroll-y class="cert-list">
     <block wx:if="{{certList.length === 0}}">
       <view class="empty-state">
-        <text class="empty-icon">📋</text>
+        <text class="empty-icon">证</text>
         <text class="empty-text">暂无待审核的认证</text>
       </view>
     </block>
@@ -30,12 +37,14 @@
             <text class="cert-label">提交时间</text>
             <text class="cert-value">{{item.timeAgo}}</text>
           </view>
-          <image wx:if="{{item.cardLocalUrl}}" src="{{item.cardLocalUrl}}" mode="aspectFit" style="width: 100%; height: 300rpx;" />
-          <text wx:elif="{{item.cardError}}">{{item.cardError}}</text>
+          <image wx:if="{{item.cardLocalUrl}}" class="cert-card-image" src="{{item.cardLocalUrl}}" mode="aspectFit" style="width: 100%; height: 300rpx;" />
+          <text wx:elif="{{item.cardError}}" class="card-image-error" bindtap="retry">{{item.cardError}} · 点击重试</text>
+          <text wx:else class="card-image-loading">正在安全加载校园卡照片...</text>
         </view>
         <view class="cert-actions">
-          <view class="btn-approve" bindtap="handleReview" data-id="{{item.id}}" data-action="accept">通过</view>
-          <view class="btn-reject" bindtap="handleReview" data-id="{{item.id}}" data-action="reject">拒绝</view>
+          <view wx:if="{{item.cardLocalUrl}}" class="btn-approve {{reviewingId !== null ? 'btn-disabled' : ''}}" bindtap="handleReview" data-id="{{item.id}}" data-action="accept">{{reviewingId == item.id && reviewingAction === 'accept' ? '处理中...' : '通过'}}</view>
+          <view wx:else class="btn-approve btn-disabled">待照片加载后通过</view>
+          <view class="btn-reject {{reviewingId !== null ? 'btn-disabled' : ''}}" bindtap="handleReview" data-id="{{item.id}}" data-action="reject">{{reviewingId == item.id && reviewingAction === 'reject' ? '处理中...' : '拒绝'}}</view>
         </view>
       </view>
     </block>

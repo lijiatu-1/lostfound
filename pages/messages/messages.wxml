@@ -1,18 +1,23 @@
 <view class="container">
   <view class="msg-header">
-    <text class="msg-title">消息中心</text>
-    <text class="msg-mark-all" bindtap="goChats">私信</text>
-    <text class="msg-mark-all" bindtap="markAllRead">全部已读</text>
+    <view class="msg-heading"><text class="msg-eyebrow">校园互助 · 消息中心</text><text class="msg-title">系统通知</text></view>
+    <view class="msg-actions"><view class="msg-mark-all {{markingAll || isLoading ? 'msg-action-disabled' : ''}}" bindtap="markAllRead">{{markingAll ? '处理中...' : '全部已读'}}</view></view>
+  </view>
+  <view class="chat-entry" bindtap="goChats">
+    <view class="chat-entry-icon">聊</view>
+    <view class="chat-entry-copy"><text class="chat-entry-title">私信会话</text><text class="chat-entry-caption">{{conversationUnreadCount > 0 ? '有新私信，点击查看并回复' : '与申请人安全沟通、核对线索'}}</text></view>
+    <view class="chat-entry-badge" wx:if="{{conversationUnreadCount > 0}}">{{conversationUnreadCount > 99 ? '99+' : conversationUnreadCount}}</view>
+    <text class="chat-entry-arrow">›</text>
   </view>
 
   <view wx:if="{{isLoading}}" class="loading-wrap">
-    <text class="loading-text">加载中...</text>
+    <text class="loading-text">正在加载通知...</text>
   </view>
 
   <view wx:elif="{{error}}" class="empty-state">
-    <text>{{error}}</text><button bindtap="retry">重试</button>
+    <text>{{error}}</text><button class="empty-retry" bindtap="retry">重试</button>
   </view>
-  <scroll-view wx:else scroll-y class="msg-list">
+  <scroll-view wx:else scroll-y class="msg-list" lower-threshold="100" bindscrolltolower="loadMore">
     <view class="msg-item" wx:for="{{messages}}" wx:key="id" bindtap="goToDetail" data-id="{{item.id}}" data-item-id="{{item.relatedItemId}}">
       <view class="msg-content">
         <view class="msg-top">
@@ -25,8 +30,11 @@
     </view>
 
     <view class="empty-state" wx:if="{{messages.length === 0}}">
-      <text class="empty-icon">📭</text>
-      <text class="empty-text">暂无消息</text>
+      <text class="empty-icon">信</text>
+      <text class="empty-text">暂时没有新通知</text>
     </view>
+    <view wx:if="{{loadingMore}}" class="list-footer">正在加载更多...</view>
+    <view wx:elif="{{loadMoreError}}" class="list-footer list-footer-retry" bindtap="loadMore">加载失败，点击重试</view>
+    <view wx:elif="{{messages.length && !hasMore}}" class="list-footer">已显示全部通知</view>
   </scroll-view>
 </view>

@@ -11,11 +11,15 @@ import com.example.lostfound.service.ApplicationService;
 import com.example.lostfound.service.ConversationService;
 import com.example.lostfound.service.MessageService;
 import com.example.lostfound.service.UserService;
+import com.example.lostfound.util.ContactRedaction;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ApplicationServiceImpl implements ApplicationService {
@@ -36,8 +40,41 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     @Override public Application findById(Long id) { return applications.selectById(id); }
-    @Override public List<Application> findByItemId(Long itemId) { return applications.findByItemId(itemId); }
-    @Override public List<Application> findByApplicantId(Long id) { return applications.findByApplicantId(id); }
+    @Override
+    public List<Application> findByItemId(Long itemId) {
+        List<Application> result = applications.findByItemId(itemId);
+        if (result.isEmpty()) return result;
+        Item item = items.selectById(itemId);
+        String title = item == null ? "物品已移除" : ContactRedaction.maskPhone(item.getTitle());
+        Map<Long, String> nameById = new HashMap<>();
+        result.forEach(application -> {
+            application.setItemTitle(title);
+            Long applicantId = application.getApplicantId();
+            String name = applicantId == null ? "同学" : nameById.computeIfAbsent(applicantId, id -> {
+                User applicant = users.findById(id);
+                if (applicant == null || applicant.getNickname() == null || applicant.getNickname().isBlank()) {
+                    return "同学";
+                }
+                return ContactRedaction.maskPhone(applicant.getNickname());
+            });
+            application.setApplicantName(name);
+        });
+        return result;
+    }
+    @Override
+    public List<Application> findByApplicantId(Long id) {
+        List<Application> result = applications.findByApplicantId(id);
+        if (result.isEmpty()) return result;
+        Map<Long, Item> itemById = items.selectByIds(result.stream()
+                .map(Application::getItemId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Item::getId, item -> item));
+        result.forEach(application -> {
+            Item item = itemById.get(application.getItemId());
+            application.setItemTitle(item == null ? "物品已移除" : ContactRedaction.maskPhone(item.getTitle()));
+            application.setItemRemoved(item == null || "deleted".equals(item.getStatus()));
+        });
+        return result;
+    }
     @Override public Application findByItemAndApplicant(Long itemId, Long userId, String type) {
         return applications.findByItemAndApplicant(itemId, userId, type);
     }
@@ -107,6 +144,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         Application current = applications.selectById(applicationId);
         if (!"active".equals(item.getStatus()) || !"pending".equals(current.getStatus())) {
             throw new IllegalStateException("物品或申请状态已变化，请刷新后重试");
+        }
+        if (item.getExpireAt() == null || !item.getExpireAt().isAfter(LocalDateTime.now())) {
+            throw new IllegalStateException("物品已过期，请先延期后处理申请");
         }
         if ("reject".equals(action)) {
             current.setStatus("rejected");

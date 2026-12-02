@@ -1,9 +1,10 @@
 <view class="container">
   <view class="search-bar">
     <view class="search-input-wrap">
-      <text class="search-icon">🔍</text>
-      <input class="search-input" placeholder="搜索物品名称、地点..." value="{{keyword}}" bindinput="onSearchInput" bindconfirm="onSearchConfirm" />
+      <view class="search-icon" aria-hidden="true"></view>
+      <input class="search-input" placeholder="搜索物品、地点或关键词" value="{{keyword}}" confirm-type="search" bindinput="onSearchInput" bindconfirm="onSearchConfirm" />
       <text class="clear-icon" wx:if="{{keyword}}" bindtap="clearSearch">✕</text>
+      <view class="search-submit" bindtap="onSearchConfirm">搜索</view>
     </view>
   </view>
 
@@ -18,7 +19,25 @@
     <view class="category-pill {{currentCategory === item ? 'active' : ''}}" wx:for="{{categories}}" wx:key="*this" bindtap="switchCategory" data-category="{{item}}">{{item}}</view>
   </scroll-view>
 
-  <scroll-view class="list-container" scroll-y refresher-enabled refresher-triggered="{{isRefreshing}}" bindrefresherrefresh="onRefresh">
+  <scroll-view class="list-container" scroll-y refresher-enabled refresher-triggered="{{isRefreshing}}" bindrefresherrefresh="onRefresh" lower-threshold="100" bindscrolltolower="loadMore">
+    <view class="home-hero">
+      <text class="hero-eyebrow">校园互助 · 失物招领</text>
+      <text class="hero-title">有线索，就有找回的可能</text>
+      <text class="hero-desc">校园里的每一次举手之劳，都能帮物品找到主人。</text>
+      <view class="hero-actions">
+        <view class="hero-action hero-action-lost" bindtap="goToPublish" data-type="lost">
+          <text class="hero-action-icon">⌕</text>
+          <view><text class="hero-action-title">我丢了东西</text><text class="hero-action-caption">发布寻物</text></view>
+          <text class="hero-action-arrow">›</text>
+        </view>
+        <view class="hero-action hero-action-found" bindtap="goToPublish" data-type="found">
+          <text class="hero-action-icon">↗</text>
+          <view><text class="hero-action-title">我捡到物品</text><text class="hero-action-caption">发布招领</text></view>
+          <text class="hero-action-arrow">›</text>
+        </view>
+      </view>
+    </view>
+    <view class="feed-heading"><text class="feed-title">最新线索</text><text class="feed-subtitle">真实发布 · 安全沟通</text></view>
     <view wx:if="{{loading}}" class="loading-wrap">
       <view class="skeleton-card" wx:for="{{3}}" wx:key="*this">
         <view class="skeleton-image"></view>
@@ -31,23 +50,26 @@
     </view>
 
     <view wx:elif="{{error}}" class="empty-state">
-      <view class="empty-text">{{error}}</view>
+      <view class="empty-symbol">!</view>
+      <view class="empty-text">暂时无法获取信息</view>
+      <view class="empty-hint">{{error}}</view>
       <view class="empty-btn" bindtap="onRefresh">重试</view>
     </view>
     <view wx:elif="{{filteredList.length === 0}}" class="empty-state">
-      <view class="empty-icon">📦</view>
-      <view class="empty-text">暂无相关信息</view>
-      <view class="empty-hint">快来发布第一条失物信息吧！</view>
+      <view class="empty-symbol">⌕</view>
+      <view class="empty-text">还没有找到相关信息</view>
+      <view class="empty-hint">换个关键词试试，或发布一条新信息。</view>
       <view class="empty-btn" bindtap="goToPublish">去发布</view>
     </view>
 
     <view wx:else class="item-list">
-      <view class="result-count">共 {{filteredList.length}} 条信息</view>
+      <view class="result-count">共 {{total === null ? filteredList.length : total}} 条信息</view>
       <view class="item-card" wx:for="{{filteredList}}" wx:key="id" bindtap="goToDetail" data-id="{{item.id}}">
         <view class="image-wrap">
-          <image wx:if="{{item.imageList && item.imageList.length > 0}}" class="item-image" src="{{item.imageList[0]}}" mode="aspectFill" />
+          <image wx:if="{{item.imageList && item.imageList.length > 0 && !item.imageLoadFailed}}" class="item-image" src="{{item.imageList[0]}}" mode="aspectFill" binderror="onItemImageError" data-id="{{item.id}}" data-src="{{item.imageList[0]}}" />
           <view wx:else class="item-image-placeholder">
-            <text class="image-icon">{{item.type === 'lost' ? '🔍' : '✅'}}</text>
+            <text class="image-icon">{{item.type === 'lost' ? '⌕' : '↗'}}</text>
+            <text wx:if="{{item.imageLoadFailed}}" class="image-error-label">图片暂不可见</text>
           </view>
           <view class="image-count" wx:if="{{item.imageList && item.imageList.length > 1}}">
             <text>{{item.imageList.length}}张</text>
@@ -62,17 +84,17 @@
             <text class="tag tag-category" wx:if="{{item.category}}">{{item.category}}</text>
           </view>
           <view class="item-info">
-            <text class="item-location">📍 {{item.locationName}}</text>
+            <text class="item-location">地点 · {{item.locationName || '未填写'}}</text>
           </view>
           <view class="item-footer">
             <text class="item-time">{{item.timeAgo}}</text>
           </view>
         </view>
       </view>
+      <view wx:if="{{loadingMore}}" class="list-footer">正在加载更多...</view>
+      <view wx:elif="{{loadMoreError}}" class="list-footer list-footer-retry" bindtap="loadMore">加载失败，点击重试</view>
+      <view wx:elif="{{!hasMore}}" class="list-footer">已显示全部信息</view>
     </view>
   </scroll-view>
 
-  <view class="fab-btn" bindtap="goToPublish">
-    <text class="fab-icon">+</text>
-  </view>
 </view>

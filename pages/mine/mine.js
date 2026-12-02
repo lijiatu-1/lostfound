@@ -1,22 +1,30 @@
 import { authApi, itemApi, messageApi, resolveAssetUrl } from '../../utils/api.js'
 import { formatTimeAgo } from '../../utils/formatTime.js'
+import { openNewPublish } from '../../utils/publishNavigation.js'
 
 Page({
   data: {
     user: {},
     isAuthenticated: false,
     isAdmin: false,
-    unreadCount: 0,
+    certificationStatus: 'none',
+    certificationLabel: '尚未完成校园认证',
+    certificationActionLabel: '去认证',
+    certificationStateClass: 'unauthenticated',
+    unreadCount: null,
+    notificationUnreadCount: null,
+    conversationUnreadCount: null,
     myItems: [],
-    resolvedCount: 0,
+    publishCount: null,
+    resolvedCount: null,
     isLoading: true,
-    error: ''
-  },
-
-  onLoad() {
-    this.loadUserInfo()
-    this.loadUnreadCount()
-    this.loadMyItems()
+    error: '',
+    unreadError: '',
+    itemsError: '',
+    profileEditorOpen: false,
+    profileDraft: '',
+    profileSaving: false,
+    profileError: ''
   },
 
   onShow() {
@@ -25,51 +33,84 @@ Page({
     this.loadMyItems()
   },
 
+  onPullDownRefresh() {
+    return Promise.all([this.loadUserInfo(), this.loadUnreadCount(), this.loadMyItems()])
+      .finally(() => wx.stopPullDownRefresh())
+  },
+
   loadUserInfo() {
-    authApi.getUser()
+    const requestId = (this.userRequestId || 0) + 1
+    this.userRequestId = requestId
+    this.setData({ isLoading: true, error: '' })
+    return authApi.getUser()
       .then(res => {
-        const user = res || {}
+        if (requestId !== this.userRequestId) return
+        if (!res || !res.id || !res.status) throw new Error('用户信息返回异常')
+        const user = res
+        const isAuthenticated = user.status === 'authorized'
+        const certificationStatus = user.certificationStatus || 'none'
+        const pending = !isAuthenticated && certificationStatus === 'pending'
+        const rejected = !isAuthenticated && certificationStatus === 'rejected'
         this.setData({
           user: user,
-          isAuthenticated: user.status === 'authorized',
+          isAuthenticated,
           isAdmin: user.role === 'admin',
+          certificationStatus,
+          certificationLabel: isAuthenticated ? '✓ 已完成校园认证'
+            : pending ? '资料正在审核' : rejected ? '认证未通过' : '尚未完成校园认证',
+          certificationActionLabel: pending ? '审核中' : rejected ? '重新提交' : '去认证',
+          certificationStateClass: isAuthenticated ? 'authenticated' : pending ? 'pending' : 'unauthenticated',
           error: ''
         })
 
         const app = getApp()
         app.globalData.userId = user.id || ''
-        app.globalData.isAuthenticated = user.status === 'authorized'
+        app.globalData.isAuthenticated = isAuthenticated
         app.globalData.isAdmin = user.role === 'admin'
       })
       .catch(err => {
+        if (requestId !== this.userRequestId) return
         console.error('加载用户信息失败:', err)
-        this.setData({ user: {}, isAuthenticated: false, isAdmin: false, error: err.message || '用户信息加载失败' })
-        const app = getApp()
-        app.globalData.userId = ''
-        app.globalData.isAuthenticated = false
-        app.globalData.isAdmin = false
+        this.setData({ user: {}, isAuthenticated: false, isAdmin: false,
+          certificationStatus: 'none', certificationLabel: '尚未完成校园认证',
+          certificationActionLabel: '去认证', certificationStateClass: 'unauthenticated',
+          error: err.message || '用户信息加载失败' })
+        // A temporary network failure is not proof that the account lost approval.
+        // The API layer separately clears global identity on a real HTTP 401.
       })
       .finally(() => {
-        this.setData({ isLoading: false })
+        if (requestId === this.userRequestId) this.setData({ isLoading: false })
       })
   },
 
   retry() { this.loadUserInfo(); this.loadUnreadCount(); this.loadMyItems() },
   loadUnreadCount() {
-    messageApi.getUnreadCount()
+    const requestId = (this.unreadRequestId || 0) + 1
+    this.unreadRequestId = requestId
+    return messageApi.getUnreadCount()
       .then(res => {
+        if (requestId !== this.unreadRequestId) return
         this.setData({
-          unreadCount: (res && res.count) || 0
+          unreadCount: res && typeof res.count === 'number' ? res.count : null,
+          notificationUnreadCount: res && typeof res.notificationCount === 'number' ? res.notificationCount : null,
+          conversationUnreadCount: res && typeof res.conversationCount === 'number' ? res.conversationCount : null,
+          unreadError: res && typeof res.count === 'number' ? '' : '未读数暂时无法获取'
         })
       })
       .catch(err => {
+        if (requestId !== this.unreadRequestId) return
         console.error('获取未读消息数失败:', err)
+        this.setData({ unreadCount: null, notificationUnreadCount: null, conversationUnreadCount: null,
+          unreadError: err.message || '未读数暂时无法获取' })
       })
   },
 
   loadMyItems() {
-    itemApi.getMyItems()
+    const requestId = (this.itemsRequestId || 0) + 1
+    this.itemsRequestId = requestId
+    return itemApi.getMyItems()
       .then(res => {
+        if (requestId !== this.itemsRequestId) return
         const list = (res && res.items) || res || []
         const items = list.map(item => {
           if (item.images) {
@@ -85,12 +126,15 @@ Page({
         })
         this.setData({
           myItems: items,
-          resolvedCount: items.filter(i => i.status === 'resolved').length
+          publishCount: res && !Array.isArray(res) && typeof res.total === 'number' ? res.total : null,
+          resolvedCount: res && !Array.isArray(res) && typeof res.resolvedCount === 'number' ? res.resolvedCount : null,
+          itemsError: ''
         })
       })
       .catch(err => {
+        if (requestId !== this.itemsRequestId) return
         console.error('加载我的发布失败:', err)
-        this.setData({ myItems: [], resolvedCount: 0, error: err.message || '我的发布加载失败' })
+        this.setData({ myItems: [], publishCount: null, resolvedCount: null, itemsError: err.message || '我的发布统计加载失败' })
       })
   },
 
@@ -100,6 +144,10 @@ Page({
     wx.navigateTo({
       url: '/pages/my-publish/my-publish'
     })
+  },
+
+  goToResolved() {
+    wx.navigateTo({ url: '/pages/my-publish/my-publish?status=resolved' })
   },
 
   goToAdminCert() {
@@ -142,41 +190,54 @@ Page({
   },
 
   goToPublish() {
-    wx.switchTab({
-      url: '/pages/publish/publish'
-    })
+    openNewPublish()
   },
 
   editProfile() {
-    wx.showModal({
-      title: '修改资料',
-      editable: true,
-      placeholderText: '请输入新昵称',
-      success: (res) => {
-        if (res.confirm && res.content) {
-          authApi.updateProfile({ nickname: res.content.trim() })
-            .then(res => {
-              if (res.success) {
-                wx.showToast({
-                  title: '修改成功',
-                  icon: 'success'
-                })
-                this.loadUserInfo()
-              } else {
-                wx.showToast({
-                  title: res.message || '修改失败',
-                  icon: 'none'
-                })
-              }
-            })
-            .catch(err => {
-              wx.showToast({
-                title: err.message || '修改失败',
-                icon: 'none'
-              })
-            })
-        }
-      }
+    if (this.data.profileEditorOpen || this.data.profileSaving) return
+    this.profileSession = (this.profileSession || 0) + 1
+    this.setData({ profileEditorOpen: true, profileDraft: this.data.user.nickname || '', profileError: '' })
+  },
+
+  onProfileDraft(e) {
+    if (this.data.profileSaving) return
+    this.setData({ profileDraft: e.detail.value, profileError: '' })
+  },
+
+  closeProfileEditor() {
+    if (this.data.profileSaving) return
+    this.profileSession = (this.profileSession || 0) + 1
+    this.setData({ profileEditorOpen: false, profileDraft: '', profileError: '' })
+  },
+
+  saveProfile() {
+    if (!this.data.profileEditorOpen || this.data.profileSaving) return
+    const nickname = this.data.profileDraft.trim()
+    if (!nickname || nickname.length > 50) {
+      this.setData({ profileError: '昵称需为 1 到 50 字' })
+      return
+    }
+    if (/(^|[^\d])1[3-9](?:[\s-]?\d){9}(?!\d)/.test(nickname)) {
+      this.setData({ profileError: '昵称不能包含电话号码' })
+      return
+    }
+    if (nickname === (this.data.user.nickname || '').trim()) {
+      this.closeProfileEditor()
+      return
+    }
+    const session = this.profileSession
+    this.setData({ profileSaving: true, profileError: '' })
+    authApi.updateProfile({ nickname }).then(res => {
+      if (session !== this.profileSession) return
+      if (!res || res.success !== true) throw new Error((res && res.message) || '修改失败')
+      this.profileSession += 1
+      this.setData({ profileEditorOpen: false, profileDraft: '', profileSaving: false, profileError: '' })
+      wx.showToast({ title: '修改成功', icon: 'success' })
+      this.loadUserInfo()
+    }).catch(err => {
+      if (session === this.profileSession) this.setData({ profileError: err.message || '修改失败，请重试' })
+    }).finally(() => {
+      if (session === this.profileSession) this.setData({ profileSaving: false })
     })
   },
 
@@ -187,14 +248,47 @@ Page({
       success: (res) => {
         if (res.confirm) {
           wx.clearStorageSync()
+          this.profileSession = (this.profileSession || 0) + 1
+          this.userRequestId = (this.userRequestId || 0) + 1
+          this.unreadRequestId = (this.unreadRequestId || 0) + 1
+          this.itemsRequestId = (this.itemsRequestId || 0) + 1
+          this.setData({
+            user: {}, isAuthenticated: false, isAdmin: false,
+            certificationStatus: 'none', certificationLabel: '尚未完成校园认证',
+            certificationActionLabel: '去认证', certificationStateClass: 'unauthenticated',
+            unreadCount: null, notificationUnreadCount: null, conversationUnreadCount: null,
+            myItems: [], publishCount: null, resolvedCount: null,
+            error: '', unreadError: '', itemsError: '', isLoading: true,
+            profileEditorOpen: false, profileDraft: '', profileSaving: false, profileError: ''
+          })
           wx.showToast({
             title: '清除成功',
             icon: 'success'
           })
-          // 清除后重新登录，否则后续所有请求都会 401
           const app = getApp()
-          if (app && app.login) {
-            app.globalData.loginPromise = app.login()
+          if (!app || !app.globalData) {
+            this.setData({ isLoading: false, error: '登录功能暂不可用，请重启小程序' })
+            return
+          }
+          app.globalData.userId = ''
+          app.globalData.isAuthenticated = false
+          app.globalData.isAdmin = false
+          app.globalData.userInfo = {}
+          if (app.login) {
+            const pending = Promise.resolve().then(() => app.login())
+            app.globalData.loginPromise = pending
+            pending.then(() => {
+              if (app.globalData.loginPromise !== pending) return
+              this.loadUserInfo()
+              this.loadUnreadCount()
+              this.loadMyItems()
+            }).catch(err => {
+              if (app.globalData.loginPromise !== pending) return
+              app.globalData.loginPromise = null
+              this.setData({ isLoading: false, error: (err && err.message) || '重新登录失败，请重试' })
+            })
+          } else {
+            this.setData({ isLoading: false, error: '登录功能暂不可用，请重启小程序' })
           }
         }
       }

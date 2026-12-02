@@ -5,11 +5,12 @@ import com.example.lostfound.entity.Message;
 import com.example.lostfound.service.MessageService;
 import com.example.lostfound.service.ConversationService;
 import com.example.lostfound.util.JwtUtil;
+import com.example.lostfound.util.ContactRedaction;
+import org.springframework.beans.BeanUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -32,9 +33,16 @@ public class MessageController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         Long userId = jwtUtil.getUserIdFromToken(jwtUtil.extractToken(token));
-        Page<Message> result = messageService.findByReceiverId(userId, page, pageSize);
+        Page<Message> result = messageService.findByReceiverId(userId,
+                Math.max(page, 1), Math.min(Math.max(pageSize, 1), 100));
         Map<String, Object> response = new HashMap<>();
-        response.put("messages", result.getRecords());
+        response.put("messages", result.getRecords().stream().map(message -> {
+            Message view = new Message();
+            BeanUtils.copyProperties(message, view);
+            view.setTitle(ContactRedaction.maskPhone(view.getTitle()));
+            view.setContent(ContactRedaction.maskPhone(view.getContent()));
+            return view;
+        }).toList());
         response.put("total", result.getTotal());
         response.put("page", result.getCurrent());
         response.put("pageSize", result.getSize());

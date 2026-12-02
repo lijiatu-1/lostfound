@@ -1,18 +1,28 @@
 <view class="page">
-  <view wx:if="{{loading}}" class="state">加载中...</view>
-  <view wx:elif="{{error}}" class="state">{{error}}<button bindtap="retry">重试</button></view>
+  <view wx:if="{{loading}}" class="state"><view class="state-symbol">···</view><text class="state-title">正在读取对话</text></view>
+  <view wx:elif="{{error}}" class="state"><view class="state-symbol">!</view><text class="state-title">暂时无法打开对话</text><text class="state-description">{{error}}</text><button wx:if="{{missingConversation}}" class="retry-btn" bindtap="backToConversations">查看私信列表</button><button wx:else class="retry-btn" bindtap="retry">重新连接</button></view>
   <block wx:else>
-    <view class="state" wx:if="{{conversation.status !== 'open'}}">会话已结束，历史消息可查看</view>
-    <scroll-view scroll-y class="messages">
-      <view class="empty" wx:if="{{!messages.length}}">暂无消息，开始沟通吧</view>
-      <view class="row {{item.mine ? 'mine' : ''}}" wx:for="{{messages}}" wx:key="id">
+    <view class="chat-heading">
+      <view class="chat-heading-top"><text class="chat-eyebrow">关于这件物品</text><text class="status-chip {{conversation.status === 'open' ? 'status-open' : 'status-closed'}}">{{conversation.status === 'open' ? '沟通中' : '已结束'}}</text></view>
+      <text class="chat-title">{{conversation.itemTitle || '私信会话'}}</text>
+    </view>
+    <view class="closed-note" wx:if="{{conversation.status !== 'open'}}">会话已结束，历史消息仍可查看</view>
+    <view class="privacy-note" wx:else>仅双方可见 · 请勿发送电话、证件号或精确位置</view>
+    <view class="refresh-note" wx:if="{{refreshError}}" bindtap="retryRefresh">{{refreshError}} · 点击重试</view>
+    <scroll-view scroll-y class="messages" scroll-into-view="{{scrollTargetId}}">
+      <view class="older-control" wx:if="{{hasOlder || olderError}}">
+        <button class="older-button" loading="{{loadingOlder}}" disabled="{{loadingOlder}}" bindtap="loadOlder">{{olderError || '加载更早消息'}}</button>
+      </view>
+      <view class="empty" wx:if="{{!messages.length}}"><view class="empty-symbol">聊</view><text class="empty-title">从核对线索开始</text><text class="empty-description">还没有消息。可以先描述物品的可见特征，再商量安全的交接地点。</text></view>
+      <view id="msg-{{item.id}}" class="row {{item.mine ? 'mine' : ''}}" wx:for="{{messages}}" wx:key="id">
         <view class="bubble">{{item.content}}</view>
         <view class="time">{{item.timeAgo}}</view>
       </view>
     </scroll-view>
+    <view class="new-note" wx:if="{{newCount > 0}}" bindtap="jumpToLatest">{{newCount}} 条新消息 · 点击查看</view>
     <view class="composer" wx:if="{{conversation.status === 'open'}}">
-      <input value="{{draft}}" maxlength="2000" placeholder="输入文字消息" bindinput="input" />
-      <button size="mini" type="primary" loading="{{sending}}" bindtap="send">发送</button>
+      <input class="composer-input" value="{{draft}}" maxlength="2000" confirm-type="send" placeholder="输入文字消息" bindinput="input" bindconfirm="send" />
+      <button class="send-btn" loading="{{sending}}" bindtap="send">发送</button>
     </view>
   </block>
 </view>

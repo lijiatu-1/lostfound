@@ -1,18 +1,28 @@
 <view class="page">
-  <view class="title">收到的申请</view>
-  <view wx:if="{{loading}}" class="state">加载中...</view>
-  <view wx:elif="{{error}}" class="state">{{error}}<button bindtap="retry">重试</button></view>
-  <view wx:elif="{{!applications.length}}" class="state">暂无申请</view>
+  <view class="page-heading"><text class="eyebrow">发布者工作台</text><text class="title">收到的申请</text><text class="subtitle">认真核对信息后再批准，批准后将开启双方私信。</text></view>
+  <view wx:if="{{loading}}" class="state">正在加载申请...</view>
+  <view wx:elif="{{error}}" class="state">{{error}}<button wx:if="{{!missingItem}}" class="retry-btn" bindtap="retry">重试</button></view>
+  <view wx:elif="{{!applications.length}}" class="state">暂时没有申请。有人提供线索后会显示在这里。</view>
   <view wx:else>
+    <view wx:if="{{itemStateError}}" class="item-state-banner">
+      <text>{{itemStateError}}</text>
+      <button wx:if="{{itemStateRetryable}}" class="item-state-retry" bindtap="retry">重试</button>
+    </view>
     <view class="card" wx:for="{{applications}}" wx:key="id">
-      <view class="meta">{{item.type === 'claim' ? '申请认领' : '提供线索'}} · {{item.timeAgo}}</view>
+      <view class="card-top"><text class="kind {{item.type === 'claim' ? 'kind-claim' : 'kind-clue'}}">{{item.type === 'claim' ? '申请认领' : '提供线索'}}</text><text class="meta">{{item.timeAgo}}</text></view>
+      <text class="item-title">{{item.itemTitle || '当前物品'}}</text>
+      <text class="applicant-name">申请人 · {{item.applicantName || '同学'}}</text>
       <view class="content">{{item.content}}</view>
-      <view class="status">状态：{{item.status === 'pending' ? '待处理' : item.status === 'accepted' ? '已批准' : item.status === 'closed' ? '已关闭' : '已拒绝'}}</view>
-      <view class="actions" wx:if="{{item.status === 'pending'}}">
-        <button size="mini" data-id="{{item.id}}" data-action="reject" bindtap="handle">拒绝</button>
-        <button size="mini" type="primary" data-id="{{item.id}}" data-action="accept" bindtap="handle">批准并私信</button>
+      <view class="status">{{item.status === 'pending' ? '等待处理' : item.status === 'accepted' ? '已批准 · 可私信' : item.status === 'closed' ? '已关闭' : '已拒绝'}}</view>
+      <view class="actions" wx:if="{{item.status === 'pending' && itemCanHandle}}">
+        <button class="action-button action-reject" data-id="{{item.id}}" data-action="reject" disabled="{{handlingId !== null}}" loading="{{handlingId === item.id && handlingAction === 'reject'}}" bindtap="handle">拒绝</button>
+        <button class="action-button action-accept" data-id="{{item.id}}" data-action="accept" disabled="{{handlingId !== null}}" loading="{{handlingId === item.id && handlingAction === 'accept'}}" bindtap="handle">批准并私信</button>
       </view>
-      <button wx:if="{{item.status === 'accepted'}}" size="mini" bindtap="goChats">查看私信</button>
+      <view class="pending-unavailable" wx:elif="{{item.status === 'pending'}}">
+        <text>{{itemStateError || (itemExpired ? '物品已过期，先延期后才能处理申请。' : '物品状态已变化，此申请暂不能处理。')}}</text>
+        <button wx:if="{{itemExpired}}" class="renew-link" bindtap="goToItem">前往延期 ›</button>
+      </view>
+      <button wx:if="{{item.status === 'accepted'}}" class="chat-link" bindtap="goChats">查看私信会话 ›</button>
     </view>
   </view>
 </view>

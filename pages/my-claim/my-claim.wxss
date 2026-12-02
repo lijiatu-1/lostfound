@@ -1,129 +1,28 @@
-.container {
-  min-height: 100vh;
-  background-color: #f5f5f5;
-}
-
-.page-header {
-  background-color: #ffffff;
-  padding: 30rpx;
-  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.05);
-}
-
-.page-title {
-  font-size: 34rpx;
-  font-weight: 600;
-  color: #333333;
-}
-
-.claim-list {
-  height: calc(100vh - 100rpx);
-  padding: 20rpx 30rpx;
-}
-
-.claim-card {
-  background-color: #ffffff;
-  border-radius: 16rpx;
-  margin-bottom: 20rpx;
-  overflow: hidden;
-}
-
-.card-image {
-  width: 100%;
-  height: 300rpx;
-}
-
-.card-content {
-  padding: 24rpx;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 16rpx;
-}
-
-.tag {
-  padding: 8rpx 20rpx;
-  border-radius: 10rpx;
-  font-size: 24rpx;
-  font-weight: 500;
-  margin-right: 16rpx;
-}
-
-.tag-help {
-  background-color: #e6f7ff;
-  color: #1890ff;
-}
-
-.tag-claim {
-  background-color: #fff7e6;
-  color: #fa8c16;
-}
-
-.status-tag {
-  font-size: 24rpx;
-  font-weight: 500;
-}
-
-.status-pending {
-  color: #fa8c16;
-}
-
-.status-accepted {
-  color: #52c41a;
-}
-
-.status-rejected {
-  color: #ff4d4f;
-}
-
-.card-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #333333;
-  margin-bottom: 12rpx;
-  display: block;
-}
-
-.card-info {
-  font-size: 26rpx;
-  color: #999999;
-  margin-bottom: 16rpx;
-  display: block;
-}
-
-.card-desc {
-  font-size: 28rpx;
-  color: #666666;
-  line-height: 1.6;
-  margin-bottom: 16rpx;
-  display: block;
-}
-
-.card-footer {
-  padding-top: 16rpx;
-  border-top: 2rpx solid #f5f5f5;
-}
-
-.contact-name {
-  font-size: 26rpx;
-  color: #666666;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100rpx 0;
-}
-
-.empty-icon {
-  font-size: 80rpx;
-  margin-bottom: 20rpx;
-}
-
-.empty-text {
-  font-size: 28rpx;
-  color: #999999;
-}
+.container { box-sizing: border-box; display: flex; flex-direction: column; height: 100vh; background: #f4f7f5; }
+.page-header { flex-shrink: 0; padding: 37rpx 30rpx 30rpx; background: #fff; }
+.page-eyebrow { display: block; color: #277864; font-size: 20rpx; font-weight: 700; letter-spacing: 3rpx; }
+.page-title { display: block; margin-top: 10rpx; color: #1a3c31; font-size: 38rpx; font-weight: 700; }
+.page-subtitle { display: block; margin-top: 9rpx; color: #607767; font-size: 25rpx; }
+.claim-list { box-sizing: border-box; flex: 1; min-height: 0; padding: 24rpx; }
+.claim-card { overflow: hidden; margin-bottom: 17rpx; border-radius: 23rpx; background: #fff; box-shadow: 0 5rpx 20rpx rgba(25,65,53,.055); }
+.card-content { padding: 27rpx; }
+.card-header { display: flex; align-items: center; justify-content: space-between; }
+.tag { padding: 6rpx 13rpx; border-radius: 9rpx; font-size: 24rpx; }
+.tag-help { background: #e5f3eb; color: #25715a; }
+.tag-claim { background: #fff0e8; color: #ac5d3e; }
+.status-tag { color: #61796a; font-size: 24rpx; }
+.status-pending { color: #ac694a; }
+.status-accepted { color: #267660; }
+.status-rejected { color: #ad664f; }
+.card-title { display: block; margin-top: 20rpx; color: #2b4538; font-size: 27rpx; line-height: 1.6; white-space: pre-wrap; }
+.removed-note { display: block; margin-top: 8rpx; color: #a36549; font-size: 24rpx; }
+.card-summary { display: -webkit-box; overflow: hidden; margin-top: 11rpx; color: #62796b; font-size: 24rpx; line-height: 1.5; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.card-info { display: block; margin-top: 12rpx; color: #607767; font-size: 24rpx; }
+.chat-link { width: 100%; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 14rpx; background: #e8f4eb; color: #1f7259; font-size: 26rpx; line-height: 88rpx; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320rpx; padding: 28rpx; border-radius: 23rpx; background: #fff; color: #819486; text-align: center; }
+.empty-icon { margin-bottom: 10rpx; color: #6ea083; font-size: 57rpx; }
+.empty-text { font-size: 25rpx; }
+.empty-desc { max-width: 530rpx; margin-top: 12rpx; color: #6b8072; font-size: 24rpx; line-height: 1.5; }
+.empty-action { min-width: 220rpx; height: 88rpx; margin-top: 25rpx; padding: 0 28rpx; border: 0; border-radius: 15rpx; background: #1c7460; color: #fff; font-size: 26rpx; line-height: 88rpx; }
+.retry-action { min-width: 160rpx; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 15rpx; background: #1c7460; color: #fff; font-size: 26rpx; line-height: 88rpx; }
+.conversation-error { margin-bottom: 15rpx; padding: 17rpx; border-radius: 13rpx; background: #fff1e7; color: #9a563a; font-size: 24rpx; text-align: center; }
