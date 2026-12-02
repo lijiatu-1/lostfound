@@ -1,6 +1,6 @@
 # 后端
 
-2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：227 项通过（Surefire 221、Failsafe 6），前端 188 项通过；业务可靠性审计修复（重新开放关闭 accepted、已读游标夹取、read-all maxId、通知稳定排序、评论路径/404、category 遮盖、pending 关闭通知）均有回归。dev 演示数据刷新 5 项与演示图片 4 项（含自动启动顺序）Testcontainers 回归保持通过；另有隔离真实 HTTP 冒烟（未写入用户 `example_db`）。dev 启动为 7 条初始演示帖补受控公开图片，资源/生成说明见 `src/main/resources/demo-media/`，prod 无该组件。JAR 34,286,770 字节，SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。本期规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知。以下 2026-10-16 及更早条目保留为历史。
+2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：227 项通过（Surefire 221、Failsafe 6），前端 188 项通过；业务可靠性审计修复（重新开放关闭 accepted、已读游标夹取、read-all maxId、通知稳定排序、评论路径/404、category 遮盖、pending 关闭通知）均有回归。dev 演示数据刷新 5 项与演示图片 4 项（含自动启动顺序）Testcontainers 回归保持通过；另有隔离真实 HTTP 冒烟（未写入用户 `example_db`）。dev 启动为 7 条初始演示帖补受控公开图片，资源/生成说明见 `src/main/resources/demo-media/`，prod 无该组件。JAR 34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；JAR 含构建时间戳，同源码重建可能不同，部署前以实际产物为准。本期规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知。以下 2026-10-16 及更早条目保留为历史。
 
 2026-10-16 00:33 当时源码独立构建 `mvn --offline --batch-mode -f backend/pom.xml verify`：208 项通过（Surefire 202、Failsafe 6），前端 185 项通过；没有复用旧项目编译产物，但复用本机已下载依赖。智谱 429 的安全分类和白名单诊断、每日限额独立错误码新增回归通过，上游全部模拟，不证明真实识图成功。本机已将经测试的 JAR 放回 `backend/target/lost-found-1.0.0.jar` 并核对 SHA-256；IDEA 原 8091 正常重启载入同版控制器，旧图／新图和匿名权限检查通过，没有新调用智谱。生产必填配置提前检查与实际 JAR 拒启动仍通过。下面更早数字保留为历史，生产和真机门槛没有被自动放行。
 

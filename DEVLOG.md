@@ -10,7 +10,7 @@
 - P2-E 历史数据边界：`ItemController.redactPublicText` 对 category 遮盖手机号；`GET /items/{id}` 对 status 缺失返回 404；`pages/detail/detail.js` 对缺失/非法 expireAt 的 `canRenew` 与 my-publish 一致（invalid 视为可延期）。后端与前端测试覆盖。
 - P2-F 关闭申请通知：`ApplicationServiceImpl.closePendingByItemId` 改为查询 pending 后逐条 closed 并发送“申请已关闭”系统通知（结案/删除路径），不改变自然过期策略。Workflow 测试覆盖结案与删除两条路径。
 - 先失败后通过：修复前实际复现 14 项失败——HTTP 4（read 边界、no-op、read-all、路径/404）、Workflow 5（reopen、防御 accept、pending 通知、category/status、同秒分页）、MessageServiceOrder 1、前端 4（chat 对方消息、messages maxId/空列表、detail expireAt）。日志 `backend/target/backend-before-fix*.log`、`frontend-before-fix.log`；修复后针对性 43 项通过，日志 `backend-after-fix-focused.log`、`frontend-after-fix.log`。
-- 全量：前端 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败/错误/跳过；JAR 34,286,770 字节，SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。
+- 全量：前端 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败/错误/跳过；JAR 34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`（从 `2a330be` 重建的当前产物；JAR 含时间戳，同源码重建可能不同）。
 - 隔离真实 HTTP 冒烟：临时 MySQL + 临时媒体目录启动新 JAR，33 步全部通过（`backend/target/audit-smoke.log`，`AUDIT_SMOKE_OK`）；覆盖发布→申请→批准→双方私信/已读边界→重新开放→同一申请人 400→第三用户申请/批准→结案→read-all 截止与新增未读→评论路径/未知 404。只读核对会话游标最终 publisher_read_id=3（最后一条对方消息），未写用户 `example_db`；临时容器与媒体目录已删除。
 - 本期规则与文档：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。同步 API/README/backend README/QA/RELEASE_READINESS/DEPLOYMENT/DEPENDENCY_AUDIT。未新增依赖或迁移，dev 演示图片与刷新逻辑未改。
 - 未验证：真实微信登录、双账号真机与页面视觉、真实智谱、生产 HTTPS/域名、生产图片卷与备份、最终小程序包、远端 CI。未提交/推送、未部署、未调用真实平台。

@@ -4,7 +4,7 @@
 
 ## 最新构建证据
 
-- 2026-12-02 最新（业务可靠性修复）：`node --test tests/*.test.mjs` 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败／错误／跳过；JAR 34,286,770 字节，SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。针对性测试修复前实际复现 14 项失败（HTTP 4、Workflow 5、MessageServiceOrder 1、前端 4）；隔离真实 HTTP 冒烟 33 步通过。
+- 2026-12-02 最新（业务可靠性修复）：`node --test tests/*.test.mjs` 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 221 + Failsafe 6 = 227 项，0 失败／错误／跳过；JAR 34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`（含构建时间戳，同源码重建可能不同，部署前以实际产物为准）。针对性测试修复前实际复现 14 项失败（HTTP 4、Workflow 5、MessageServiceOrder 1、前端 4）；隔离真实 HTTP 冒烟 33 步通过。
 - 2026-12-02 本轮修复：reopen 关闭 accepted 并通知；handle 防御性关闭其它 accepted/旧会话；已读游标夹取到最后一条对方消息；read-all 必填 maxId 且只标 `id<=maxId`；通知分页 `created_at DESC,id DESC`；评论公开路径精确匹配、未知路径 404；category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 逐条关闭并通知。规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending；新评论不发通知。
 - 2026-12-02 同日早前（演示图片）：`node --test tests/*.test.mjs` 185 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 211 + Failsafe 6 = 217 项，0 失败／错误／跳过；当时 JAR 34,285,577 字节，SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。新增 4 项 dev 演示图片 Testcontainers 回归（含全新库自动启动顺序），生产启动测试增加“无 demo 图片 Bean/行/文件”断言。自动启动回归在补 `DataInitializer @Order(0)` 前失败、修复后通过。
 - 2026-12-02 dev 演示图片：种子/续期后为 7 条初始演示帖各补 1 张受控公开图片；资源 `backend/src/main/resources/demo-media/`，落盘 `MEDIA_UPLOAD_DIR/demo/`，按 storage_key 复用，已有合法 images 跳过，U盘／篮球／用户物品不做图片关联，`prod` 无该逻辑。本机 `example_db` 资产 ID 10–16，列表/详情/images 与内容接口 200；重启资产 ID/文件时间不变。图片由 ImageGen 生成并去水印/元数据，来源见 `demo-media/SOURCES.md`。真实设备渲染与生产图片卷仍未验收。

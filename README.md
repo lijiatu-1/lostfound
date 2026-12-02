@@ -4,7 +4,7 @@
 
 ## 目前的使用边界
 
-- 2026-12-02 最新（业务可靠性修复）：重新开放会把该物品所有 accepted 申请改为 closed 并通知申请人，批准时防御性关闭其它 accepted 申请；私信已读游标只推进到回执 ID 之前最后一条对方消息，自己最新消息或越界 ID 不会跳过未读；`POST /messages/read-all` 必须带 `{maxId}`，只标记 `id <= maxId` 的通知；通知分页按 `created_at DESC, id DESC` 稳定排序；评论公开路径改为精确匹配、未知路径 404、旧 category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 申请逐条关闭并通知。本期规则：同一用户对同一物品同类型只能有一条申请，被拒或重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。全量后端 227 项（Surefire 221、Failsafe 6）、JavaScript 188 项通过，JAR SHA-256 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31`。未验证：真实设备、真实微信/智谱、生产 HTTPS 与部署。
+- 2026-12-02 最新（业务可靠性修复）：重新开放会把该物品所有 accepted 申请改为 closed 并通知申请人，批准时防御性关闭其它 accepted 申请；私信已读游标只推进到回执 ID 之前最后一条对方消息，自己最新消息或越界 ID 不会跳过未读；`POST /messages/read-all` 必须带 `{maxId}`，只标记 `id <= maxId` 的通知；通知分页按 `created_at DESC, id DESC` 稳定排序；评论公开路径改为精确匹配、未知路径 404、旧 category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 申请逐条关闭并通知。本期规则：同一用户对同一物品同类型只能有一条申请，被拒或重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。全量后端 227 项（Surefire 221、Failsafe 6）、JavaScript 188 项通过，JAR SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`。未验证：真实设备、真实微信/智谱、生产 HTTPS 与部署。
 - 2026-12-02 同日早前（演示图片）：dev 启动在种子／续期后，为 7 条初始演示帖各补 1 张受控公开图片（`media_assets` purpose=item、is_public=true，`items.images=[assetId]`）。图片资源在 `backend/src/main/resources/demo-media/`，落盘到 `MEDIA_UPLOAD_DIR/demo/`，按 storage_key 复用，重启不重复插入或复制；已有合法 images 的物品跳过，U盘／篮球／用户新建物品不做图片关联，prod 无该组件。图片由 ImageGen 生成（无人物、真实证件、品牌标识或水印；已裁掉工具标记、重编码并清除元数据），1024×960、61–158 KB，来源与许可见 [demo-media/SOURCES.md](backend/src/main/resources/demo-media/SOURCES.md)。本机 example_db 7 条资产 ID 为 10–16，`/api/items` 返回 images，`/api/assets/{id}/content` 为 200；重启后资产 ID 与文件时间不变。当时全量后端 217 项（Surefire 211、Failsafe 6）、JavaScript 185 项通过，JAR SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。真实设备图片渲染、生产图片卷与最终部署仍未验收。
 - 2026-12-02 同日更早（dev 演示刷新 P1 修正）：dev 启动时若发现页没有任何“active 且未过期”的物品，只续期 7 条初始演示帖：按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active/expired 时，更新为 active、`expire_at=now+7d`、`created_at` 平移到近期。已删除／已解决／处理中的种子、用户新建物品（同名但文本不同）及完整文本重复行均跳过；已有任何有效物品时整体跳过，重复启动幂等；prod 无此逻辑。隔离 MySQL 真实 HTTP 冒烟 41 步通过（登录、列表、发布、申请、批准、双方私信／已读、重新开放、结案），新增 3 项边界回归修复前失败、修复后通过。完整回归为后端 213 项（Surefire 207、Failsafe 6）、JavaScript 185 项通过，JAR 已重建；8091 已用新 JAR 恢复并显示 7 条演示帖。生产 HTTPS、真实微信登录、双账号真机与最终部署仍未验收。
 - 2026-10-16 当时验收：当前开发配置真实代码包报告通过（60 文件／231526 字节）；获准饮料瓶原资产单次真实智谱调用返回 HTTP 200，约 5.7 秒，字段有效且含饮料／瓶子描述，分类为生活用品。没有重新上传、自动重试、换模型或发布帖子；单次 API 成功不替代小程序实际确认／回填与真机验收。当时独立源码完整回归为后端 208 项（Surefire 202、Failsafe 6）、JavaScript 185 项通过，本轮未改应用代码。原 IDEA 8091 已恢复，列表／新旧图片与匿名会话权限正常；生产 HTTPS、真实微信登录和双账号真机仍未验收。各阶段完整状态见 [上线验收状态](RELEASE_READINESS.md)，以下时间记录是历史。
@@ -28,6 +28,8 @@ cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+构建可执行 JAR（`mvn verify`）时，JAR 内条目包含构建时间戳，同一源码重建可能得到不同的 SHA-256；部署前应以实际产物计算并记录哈希，文档中的哈希只是当次构建记录，不能作为逐字节校验或可复现构建的证明。
+
 打开微信开发者工具前，先复制 `utils/runtime-config.example.js` 为被 Git 忽略的 `utils/runtime-config.local.js`；这个文件是小程序构建所需的本地配置。开发版默认请求 `http://localhost:8080/api`。构建体验版或正式版前，必须将其中对应的示例地址替换为已备案并在微信后台配置的真实 HTTPS 合法域名。
 
 根目录同时存放后端与本机配置，构建时必须保留 `project.config.json` 的打包排除规则，并在上传前核查代码包文件列表。`.env*`、后端和私有资料不能进入小程序包；`utils/runtime-config.local.js` 只放客户端公开配置，不得放数据库密码、JWT 密钥、微信 AppSecret 或智谱 Key。详见 [部署与凭据处理](DEPLOYMENT.md)。
@@ -44,7 +46,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 
 dev 启动时若发现页没有有效物品，会自动续期上述 7 条初始演示帖并平移发布时间，但只更新按完整文本唯一命中且原状态为 active／expired 的行；已删除／已解决／处理中的种子、用户新建的同名异文物品和重复文本行都保持原状。存在任何有效 active 物品时跳过，不删除记录、不改演示用户。该行为仅在 `dev` profile 生效，`prod` 不会创建或续期演示数据。
 
-dev 启动还会为这 7 条演示帖补 1 张受控公开图片，资源与生成说明见 `backend/src/main/resources/demo-media/`；图片只写入本机 `MEDIA_UPLOAD_DIR/demo/` 和受控资产表，不覆盖已有合法图片。首次启动的 HTTP 端口可能先于图片初始化完成，稍等几秒再刷新即可。`prod` 不生成、不关联演示图片。
+dev 启动还会为这 7 条演示帖补 1 张受控公开图片，资源与生成说明见 `backend/src/main/resources/demo-media/`；图片只写入本机 `MEDIA_UPLOAD_DIR/demo/` 和受控资产表，不覆盖已有合法图片。全新 dev 库首次启动时，Tomcat 可能先于演示图片初始化接受请求；请等待 `media_assets=7`（或发现页 7 帖均带图）后再操作。`prod` 不运行演示初始化，也不生成、不关联演示图片。
 
 当前开发者工具基础库可能拒绝让 `<image>` 直接显示本机 HTTP 图片。开发版在这种情况下只对本机公开物品图启用本地预览回退；校园卡私有图片不走该路径。手机上的 `localhost` 指向手机自身，真机测试仍需可从手机访问、已配置合法域名的 HTTPS API，不能把模拟器回退当作真机连通性验证。
 

@@ -131,3 +131,78 @@
 - [20261202-prod-gate-fixed.log](test-evidence/20261202-prod-gate-fixed.log) / [20261202-prod-gate-result-fixed.json.log](test-evidence/20261202-prod-gate-result-fixed.json.log)
 - [20261202-backend-verify-fixed.log](test-evidence/20261202-backend-verify-fixed.log) / [20261202-frontend-tests-fixed.log](test-evidence/20261202-frontend-tests-fixed.log)
 - [20261202-8091-items-fixed.json.log](test-evidence/20261202-8091-items-fixed.json.log) / [20261202-example-db-readonly-fixed.log](test-evidence/20261202-example-db-readonly-fixed.log)
+
+
+---
+
+## 八、2026-12-02 业务可靠性修复独立复验（HEAD `2a330be`）
+
+**结论：功能与业务可靠性修复通过，未发现新的可复现应用缺陷；但当前工作区 JAR 的 SHA-256 与自报／文档不一致，属于未关闭的发布元数据问题，不阻塞功能演示。** 测试起点 `2a330be`（`2a330beaf22c0571b5c9b5290ef0138b6a99df17`），`main` 与 `origin/main` 一致，工作树干净；未改源码，临时 MySQL 容器/库已删除，`example_db` 只读。
+
+### 1. 全量回归与产物
+
+| 检查 | 实际结果 | 状态 |
+| --- | --- | --- |
+| 前端 `node --test tests/*.test.mjs` | **188 通过**，0 失败/跳过；[日志](test-evidence/20261202-frontend-tests-audit.log) | **通过** |
+| 后端 `mvn --offline --batch-mode verify` | **BUILD SUCCESS**；Surefire **221** + Failsafe **6** = **227**，0 失败/错误/跳过；DevDemo 5、DemoMediaInitializer 3、DemoMediaAutoStartup 1 均执行且 skipped=0；[日志](test-evidence/20261202-backend-verify-audit.log) | **通过** |
+| JAR 大小 | `backend/target/lost-found-1.0.0.jar` 为 **34,286,770 字节**，与自报一致 | **通过** |
+| JAR SHA-256 | 实测 **`6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`**；自报／README／DEPLOYMENT／RELEASE_READINESS／backend README 为 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31` | **不一致（发布元数据问题）** |
+
+**JAR 哈希说明**：首次 `mvn verify` 在 repackage 阶段因并发测试进程/8091 持有目标 JAR 而失败，JAR 被临时替换为未打包 thin JAR；停止 8091、清理占用后重跑 verify 成功并重建 JAR（类条目时间戳为本次编译时间）。自报 `c994...` 原始产物在重建前未单独保留，工作区已无副本，无法逐字节复核。当前 JAR 已通过 227 项测试、隔离审计、主链路冒烟和 8091 实际启动；同一 HEAD、相同大小、相同依赖，但 **不能声称与 c994 字节一致**。该差异需要 Leader 决定：恢复实现方原始 JAR，或接受当前重建 JAR 并更新 README/DEPLOYMENT/RELEASE_READINESS/backend README 的哈希（以及后续采用可复现构建）。证据 [JAR SHA](test-evidence/20261202-jar-audit.sha256.log)。
+
+### 2. P1-A / P2 隔离真实 HTTP 复验
+
+临时 MySQL 8.0.46 独立库，当前 JAR；[核心证据](test-evidence/20261202-audit-core-result.json.log)、[运行日志](test-evidence/20261202-audit-core.log)、[最终库状态](test-evidence/20261202-audit-db-final.log)。**16/16 项通过**：
+
+| 编号 | 场景 | 实际结果 | 状态 |
+| --- | --- | --- | --- |
+| P1-A | 发布→申请→批准→重新开放 | accepted→closed、申请人收到“申请已关闭”、旧会话 closed、物品 active；同一申请人再次申请 400 | **通过** |
+| P1-A | 另一用户申请并批准 | 全库仅 1 条 accepted，旧会话 closed，新会话 open | **通过** |
+| P1-A | 异常历史 accepted 防御 | 批准时旧 accepted/旧 open 会话均 closed 并通知，新会话 open | **通过** |
+| P2-A | 已读游标 | 用自己最新消息回执只推进到最后一条对方消息；未显示对方消息仍计 1 未读；旧回执不推进；最后一条对方消息回执清零；无对方消息 no-op 成功 | **通过** |
+| P2-B | read-all 截止 | maxId 只标记截止内通知；截止后新增保持未读；汇总正确；缺失/0/负数/小数/非数字/溢出/null body 均 400 | **通过** |
+| P2-C | 同秒通知分页 | 3 条同秒通知跨 2 页按 `created_at DESC,id DESC`，无重复/丢失 | **通过** |
+| P2-D | 评论/未知路径 | 公开精确路径 200；子路径/非数字匿名 401；认证后子路径/未知路径 404 JSON；新评论不产生系统通知 | **通过** |
+| P2-E | 公开文本/异常详情 | category 手机号遮盖；status NULL 详情 404；缺失 expireAt 详情可延期；自然过期不关闭 pending，续期后可批准 | **通过** |
+| P2-F | 结案/删除 pending | pending 逐条 closed 并通知申请人 | **通过** |
+
+说明：自报的 33 步 `audit-smoke.mjs` 本轮未原样复跑；独立覆盖为上述 16 项核心断言 + 下文 21 项主链路冒烟，覆盖任务要求的 P1-A/P2 场景。
+
+### 3. 主链路与演示图片
+
+- 独立库真实 HTTP 主链路 **21/21 通过**：双 mock 登录、发布、申请、批准、双方私信/未读/显式已读、重新开放、结案；[日志](test-evidence/20261202-main-smoke.log)、[结果](test-evidence/20261202-main-smoke-result.json.log)。首次冒烟在 DemoMediaInitializer 尚未完成时发起，曾出现会话消息 5 分钟 headers timeout；等待 `media_assets=7` 后重跑 21/21 通过；现有 8091 已完成图片初始化，未复现该时序，未定性为应用缺陷。
+- 8091 实际：`/api/items` 7 条 active，images 分别为 10–16；7 个 `/api/assets/{id}/content` 均 200，类型/字节数与文件一致；[列表证据](test-evidence/20261202-8091-items-audit.json.log)、[只读库](test-evidence/20261202-example-db-readonly-audit.log)。`example_db` 中 U盘 deleted、篮球 resolved、id=10 用户后建“学生证” expired，id=10 原 `[1]` 图片未被覆盖；重启 8091 后资产 ID/文件时间不变。
+- 隔离 dev 首启：7 条种子可见物品各关联 1 个受控公开图片，共 7 个 `media_assets`/7 个文件；重启后资产 ID、行数、物品 images、文件 SHA-256 全部不变。全新 prod 库：`items=0 / users=0 / media_assets=0`，无 `demo/` 文件。[媒体结果](test-evidence/20261202-media-result.json.log)、[日志](test-evidence/20261202-media.log)。
+
+### 4. 文档、CI 与运行状态
+
+- 前端 `pages/messages/messages.js` 的 `maxLoadedMessageId` → `messageApi.markAllRead(maxId)` 与 `pages/chat/chat.js` 的 `lastIncomingMessageId` 已由 188 项前端回归覆盖（含“mark all uses the largest loaded notification id”“chat read receipts use the last incoming message”用例），全部通过。
+- `API.md` 的 read-all maxId、reopen 语义、已读夹取、申请唯一性/自然过期、评论不发通知与代码/HTTP 实测一致；`README.md`、`backend/README.md`、`DEPLOYMENT.md`、`RELEASE_READINESS.md`、`DEVLOG`、`QA.md` 的 **227/188** 与实测一致，当前 JAR 哈希已同步为 **6ae3**；第八节保留当时的不一致历史。
+- CI 未新增独立工作流，在现有 Surefire 必跑清单中加入 `DevDemoDataRefreshIntegrationTest`、`DemoMediaInitializerIntegrationTest`、`DemoMediaAutoStartupIntegrationTest`；本地 227 项均执行、skipped=0，合理。远端 CI 未触发。
+- 为恢复 JAR，本轮停止并用当前重建 JAR 重启 8091（原进程已退出），只读确认 7 条/图片正常；未改私有配置、未写 `example_db`、未上传文件。
+
+### 5. 未关闭风险与剩余部署步骤
+
+1. **JAR 哈希/产物**：当前工作区 6ae3 已与当前发布文档一致；原首次构建产物未保留，JAR 含时间戳、同源码重建可能不同，部署前以实际产物为准；建议后续启用可复现构建（固定 `project.build.outputTimestamp`）。
+2. **首启图片时序**：全新库首次启动时若在 DemoMediaInitializer 完成前立即发起业务请求，本轮观察到一次 5 分钟 headers timeout；等待图片完成后通过。现有 8091 不受影响；演示若重建库请等图片初始化完成。
+3. **外部验收**：真实微信登录/双账号真机与页面视觉、真实智谱、生产 HTTPS/域名、生产图片卷/备份、最终小程序代码包、远端 CI 仍未验证；本轮未部署、未上传、未调用真实微信/智谱。
+4. 其余按前文第五节部署步骤执行；部署前先解决第 1 项产物的哈希/文档一致性。
+
+### 6. 本轮证据
+
+- [20261202-audit-core.log](test-evidence/20261202-audit-core.log) / [20261202-audit-core-result.json.log](test-evidence/20261202-audit-core-result.json.log) / [20261202-audit-db-final.log](test-evidence/20261202-audit-db-final.log)
+- [20261202-main-smoke.log](test-evidence/20261202-main-smoke.log) / [20261202-main-smoke-result.json.log](test-evidence/20261202-main-smoke-result.json.log)
+- [20261202-media.log](test-evidence/20261202-media.log) / [20261202-media-result.json.log](test-evidence/20261202-media-result.json.log)
+- [20261202-backend-verify-audit.log](test-evidence/20261202-backend-verify-audit.log) / [20261202-frontend-tests-audit.log](test-evidence/20261202-frontend-tests-audit.log)
+- [20261202-8091-items-audit.json.log](test-evidence/20261202-8091-items-audit.json.log) / [20261202-example-db-readonly-audit.log](test-evidence/20261202-example-db-readonly-audit.log)
+- [20261202-jar-audit.sha256.log](test-evidence/20261202-jar-audit.sha256.log) / [20261202-restart-8091.log](test-evidence/20261202-restart-8091.log)
+
+## 九、JAR 哈希处理
+
+- 接受独立复验时从 `2a330be` 重建的当前产物：`backend/target/lost-found-1.0.0.jar`，34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`。
+- README、backend README、DEPLOYMENT、RELEASE_READINESS、DEVLOG 与 QA 的当前 2026-12-02 业务修复记录已同步为 6ae3；原首次构建产物未保留，不再作为当前发布记录。
+- 未配置可复现构建；JAR 条目包含构建时间戳，同一源码重建可能得到不同 SHA-256。部署前应以实际产物重新计算并记录哈希，文档哈希不能作为逐字节校验或可复现构建证明。
+- 第八节“不一致”表保留为当时复验事实，不回写；本节记录后续接受与文档同步处理。
+
+
+2026-12-02 哈希文档聚焦复核：**通过**。当前 `backend/target/lost-found-1.0.0.jar` 为 34,286,770 字节、SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；README、backend/README、DEPLOYMENT、RELEASE_READINESS、DEVLOG 当前条目及 QA 业务修复段均已引用该值，原首次构建哈希仅保留在第八节历史说明；JAR 时间戳/重建说明、全新 dev 等待 `media_assets=7` 与 prod 无演示初始化说明均已核对；`git diff --name-only` 仅有 Markdown 文档，前端 188 项通过。
