@@ -3,7 +3,9 @@
     <view class="search-input-wrap">
       <view class="search-icon" aria-hidden="true"></view>
       <input class="search-input" placeholder="搜索物品、地点或关键词" value="{{keyword}}" confirm-type="search" bindinput="onSearchInput" bindconfirm="onSearchConfirm" />
-      <text class="clear-icon" wx:if="{{keyword}}" bindtap="clearSearch">✕</text>
+      <view class="clear-icon" wx:if="{{keyword}}" bindtap="clearSearch" aria-label="清空搜索">
+        <image class="clear-icon-img" src="/images/icons/x-gray.png" />
+      </view>
       <view class="search-submit" bindtap="onSearchConfirm">搜索</view>
     </view>
   </view>
@@ -26,14 +28,14 @@
       <text class="hero-desc">校园里的每一次举手之劳，都能帮物品找到主人。</text>
       <view class="hero-actions">
         <view class="hero-action hero-action-lost" bindtap="goToPublish" data-type="lost">
-          <text class="hero-action-icon">⌕</text>
+          <view class="hero-action-icon"><image class="hero-action-glyph" src="/images/icons/search-purple.png" aria-hidden="true" /></view>
           <view><text class="hero-action-title">我丢了东西</text><text class="hero-action-caption">发布寻物</text></view>
-          <text class="hero-action-arrow">›</text>
+          <image class="hero-action-arrow" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
         </view>
         <view class="hero-action hero-action-found" bindtap="goToPublish" data-type="found">
-          <text class="hero-action-icon">↗</text>
+          <view class="hero-action-icon"><image class="hero-action-glyph" src="/images/icons/arrow-up-right-purple.png" aria-hidden="true" /></view>
           <view><text class="hero-action-title">我捡到物品</text><text class="hero-action-caption">发布招领</text></view>
-          <text class="hero-action-arrow">›</text>
+          <image class="hero-action-arrow" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
         </view>
       </view>
     </view>
@@ -50,13 +52,13 @@
     </view>
 
     <view wx:elif="{{error}}" class="empty-state">
-      <view class="empty-symbol">!</view>
+      <view class="empty-symbol"><image class="empty-symbol-img" src="/images/icons/alert-circle-purple.png" aria-hidden="true" /></view>
       <view class="empty-text">暂时无法获取信息</view>
       <view class="empty-hint">{{error}}</view>
       <view class="empty-btn" bindtap="onRefresh">重试</view>
     </view>
     <view wx:elif="{{filteredList.length === 0}}" class="empty-state">
-      <view class="empty-symbol">⌕</view>
+      <view class="empty-symbol"><image class="empty-symbol-img" src="/images/icons/search-purple.png" aria-hidden="true" /></view>
       <view class="empty-text">还没有找到相关信息</view>
       <view class="empty-hint">换个关键词试试，或发布一条新信息。</view>
       <view class="empty-btn" bindtap="goToPublish">去发布</view>
@@ -68,7 +70,7 @@
         <view class="image-wrap">
           <image wx:if="{{item.imageList && item.imageList.length > 0 && !item.imageLoadFailed}}" class="item-image" src="{{item.imageList[0]}}" mode="aspectFill" binderror="onItemImageError" data-id="{{item.id}}" data-src="{{item.imageList[0]}}" />
           <view wx:else class="item-image-placeholder">
-            <text class="image-icon">{{item.type === 'lost' ? '⌕' : '↗'}}</text>
+            <image class="image-icon" src="/images/icons/image-purple.png" aria-hidden="true" />
             <text wx:if="{{item.imageLoadFailed}}" class="image-error-label">图片暂不可见</text>
           </view>
           <view class="image-count" wx:if="{{item.imageList && item.imageList.length > 1}}">

@@ -10,7 +10,7 @@
   </view>
 
   <view wx:elif="{{error}}" class="empty-state error-state">
-    <text class="state-icon">!</text>
+    <view class="state-icon"><image class="state-icon-img" src="/images/icons/alert-circle-purple.png" aria-hidden="true" /></view>
     <text class="empty-text">审核申请暂不可用</text>
     <text class="state-detail">{{error}}</text>
     <button class="state-retry" bindtap="retry">重新获取</button>
@@ -18,7 +18,7 @@
   <scroll-view wx:else scroll-y class="cert-list">
     <block wx:if="{{certList.length === 0}}">
       <view class="empty-state">
-        <text class="empty-icon">证</text>
+        <image class="empty-icon" src="/images/icons/shield-check-purple.png" aria-hidden="true" />
         <text class="empty-text">暂无待审核的认证</text>
       </view>
     </block>

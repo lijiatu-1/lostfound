@@ -4,10 +4,10 @@
     <view class="msg-actions"><view class="msg-mark-all {{markingAll || isLoading ? 'msg-action-disabled' : ''}}" bindtap="markAllRead">{{markingAll ? '处理中...' : '全部已读'}}</view></view>
   </view>
   <view class="chat-entry" bindtap="goChats">
-    <view class="chat-entry-icon">聊</view>
+    <view class="chat-entry-icon"><image class="chat-entry-icon-img" src="/images/icons/message-circle-white.png" aria-hidden="true" /></view>
     <view class="chat-entry-copy"><text class="chat-entry-title">私信会话</text><text class="chat-entry-caption">{{conversationUnreadCount > 0 ? '有新私信，点击查看并回复' : '与申请人安全沟通、核对线索'}}</text></view>
     <view class="chat-entry-badge" wx:if="{{conversationUnreadCount > 0}}">{{conversationUnreadCount > 99 ? '99+' : conversationUnreadCount}}</view>
-    <text class="chat-entry-arrow">›</text>
+    <image class="chat-entry-arrow" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
   </view>
 
   <view wx:if="{{isLoading}}" class="loading-wrap">
@@ -30,7 +30,7 @@
     </view>
 
     <view class="empty-state" wx:if="{{messages.length === 0}}">
-      <text class="empty-icon">信</text>
+      <image class="empty-icon" src="/images/icons/bell-purple.png" aria-hidden="true" />
       <text class="empty-text">暂时没有新通知</text>
     </view>
     <view wx:if="{{loadingMore}}" class="list-footer">正在加载更多...</view>

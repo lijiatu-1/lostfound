@@ -2,26 +2,27 @@
 .page-heading { padding: 8rpx 6rpx 30rpx; }
 .eyebrow { display: block; color: #5B5BD6; font-size: 20rpx; font-weight: 700; letter-spacing: 3rpx; }
 .title { display: block; margin-top: 10rpx; color: #1F2340; font-size: 40rpx; font-weight: 700; }
-.subtitle { display: block; margin-top: 10rpx; color: #7B7F9E; font-size: 24rpx; line-height: 1.5; }
-.state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 270rpx; padding: 24rpx; border-radius: 30rpx; background: #fff; color: #7B7F9E; font-size: 25rpx; text-align: center; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .05); }
-.item-state-banner { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 18rpx; padding: 20rpx 24rpx; border-radius: 22rpx; background: #FFF6E9; color: #A56A2E; font-size: 24rpx; line-height: 1.5; }
-.item-state-retry { flex-shrink: 0; min-height: 68rpx; margin: 0; padding: 0 18rpx; border: 0; border-radius: 16rpx; background: #fff; color: #A56A2E; font-size: 24rpx; line-height: 68rpx; }
+.subtitle { display: block; margin-top: 10rpx; color: #5F6480; font-size: 24rpx; line-height: 1.5; }
+.state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 270rpx; padding: 24rpx; border-radius: 30rpx; background: #fff; color: #5F6480; font-size: 25rpx; text-align: center; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .05); }
+.item-state-banner { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 18rpx; padding: 20rpx 24rpx; border-radius: 22rpx; background: #FFF6E9; color: #8A5424; font-size: 24rpx; line-height: 1.5; }
+.item-state-retry { flex-shrink: 0; min-height: 88rpx; margin: 0; padding: 0 18rpx; border: 0; border-radius: 16rpx; background: #fff; color: #8A5424; font-size: 24rpx; line-height: 88rpx; }
 .retry-btn { margin-top: 22rpx; border-radius: 24rpx; background: #5B5BD6; color: #fff; font-size: 25rpx; }
 .card { margin-bottom: 18rpx; padding: 27rpx; border-radius: 30rpx; background: #fff; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .055); }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .kind { padding: 7rpx 14rpx; border-radius: 12rpx; font-size: 24rpx; font-weight: 700; }
-.kind-claim { background: #FFF1E8; color: #C26A2E; }
-.kind-clue { background: #E8F8F0; color: #2D8F63; }
-.meta { color: #A5A8C0; font-size: 24rpx; }
+.kind-claim { background: #FFF1E8; color: #9C4F1E; }
+.kind-clue { background: #E8F8F0; color: #1F6F4C; }
+.meta { color: #6B708F; font-size: 24rpx; }
 .item-title { display: block; overflow: hidden; margin-top: 20rpx; color: #1F2340; font-size: 29rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.applicant-name { display: block; margin-top: 8rpx; color: #7B7F9E; font-size: 24rpx; }
+.applicant-name { display: block; margin-top: 8rpx; color: #5F6480; font-size: 24rpx; }
 .content { margin: 18rpx 0; color: #555A78; font-size: 27rpx; line-height: 1.6; white-space: pre-wrap; }
-.status { padding-top: 15rpx; border-top: 1rpx solid #F0F0F8; color: #7B7F9E; font-size: 24rpx; }
+.status { padding-top: 15rpx; border-top: 1rpx solid #F0F0F8; color: #5F6480; font-size: 24rpx; }
 .actions { display: flex; gap: 12rpx; margin-top: 22rpx; }
 .action-button { flex: 1; height: 88rpx; margin: 0; border: 0; border-radius: 28rpx; font-size: 26rpx; line-height: 88rpx; }
-.action-reject { background: #F3F3FC; color: #7B7F9E; }
+.action-reject { background: #F3F3FC; color: #5F6480; }
 .action-accept { background: #5B5BD6; color: #fff; }
-.pending-unavailable { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; margin-top: 20rpx; color: #A56A2E; font-size: 24rpx; line-height: 1.5; }
-.renew-link { min-height: 72rpx; margin: 0; padding: 0 20rpx; border: 0; border-radius: 16rpx; background: #FFF6E9; color: #A56A2E; font-size: 24rpx; line-height: 72rpx; }
+.pending-unavailable { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; margin-top: 20rpx; color: #8A5424; font-size: 24rpx; line-height: 1.5; }
+.renew-link { min-height: 88rpx; margin: 0; padding: 0 20rpx; border: 0; border-radius: 16rpx; background: #FFF6E9; color: #8A5424; font-size: 24rpx; line-height: 88rpx; }
 .chat-link { width: 100%; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 24rpx; background: #EEEEFF; color: #5B5BD6; font-size: 26rpx; line-height: 88rpx; }
+.button-chevron { display: inline-block; width: 24rpx; height: 24rpx; margin-left: 4rpx; vertical-align: middle; }
 .action-button::after, .chat-link::after, .retry-btn::after, .renew-link::after, .item-state-retry::after { border: 0; }

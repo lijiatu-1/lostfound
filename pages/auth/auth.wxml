@@ -1,6 +1,6 @@
 <view class="container">
   <view class="auth-header">
-    <view class="header-icon">证</view>
+    <view class="header-icon"><image class="header-icon-img" src="/images/icons/shield-check-white.png" aria-hidden="true" /></view>
     <text class="header-eyebrow">校园身份 · 安全认证</text>
     <text class="header-title">校园卡认证</text>
     <text class="header-desc">完成身份审核，让每一次帮助更安心。</text>
@@ -36,7 +36,7 @@
       <view class="upload-area" bindtap="chooseCardPhoto">
         <image wx:if="{{cardPhotoUrl || tempPhoto}}" class="upload-image" src="{{cardPhotoUrl || tempPhoto}}" mode="aspectFill" />
         <view wx:else class="upload-placeholder">
-          <text class="upload-icon">＋</text>
+          <image class="upload-icon" src="/images/icons/plus-purple.png" aria-hidden="true" />
           <text class="upload-text">点击上传校园卡正面照片</text>
           <text class="upload-hint">建议手持校园卡拍照，人脸与校园卡同框</text>
         </view>

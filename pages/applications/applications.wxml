@@ -20,9 +20,9 @@
       </view>
       <view class="pending-unavailable" wx:elif="{{item.status === 'pending'}}">
         <text>{{itemStateError || (itemExpired ? '物品已过期，先延期后才能处理申请。' : '物品状态已变化，此申请暂不能处理。')}}</text>
-        <button wx:if="{{itemExpired}}" class="renew-link" bindtap="goToItem">前往延期 ›</button>
+        <button wx:if="{{itemExpired}}" class="renew-link" bindtap="goToItem">前往延期<image class="button-chevron" src="/images/icons/chevron-right-gray.png" aria-hidden="true" /></button>
       </view>
-      <button wx:if="{{item.status === 'accepted'}}" class="chat-link" bindtap="goChats">查看私信会话 ›</button>
+      <button wx:if="{{item.status === 'accepted'}}" class="chat-link" bindtap="goChats">查看私信会话<image class="button-chevron" src="/images/icons/chevron-right-gray.png" aria-hidden="true" /></button>
     </view>
   </view>
 </view>

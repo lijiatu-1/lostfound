@@ -6,6 +6,27 @@ import { fileURLToPath } from 'node:url'
 
 const project = JSON.parse(readFileSync(new URL('../project.config.json', import.meta.url), 'utf8'))
 const projectRoot = fileURLToPath(new URL('../', import.meta.url))
+const ICON_FILES = [
+  'images/icons/alert-circle-purple.png',
+  'images/icons/arrow-up-right-purple.png',
+  'images/icons/bell-purple.png',
+  'images/icons/chevron-right-gray.png',
+  'images/icons/clipboard-check-purple.png',
+  'images/icons/clock-purple.png',
+  'images/icons/file-text-purple.png',
+  'images/icons/image-purple.png',
+  'images/icons/message-circle-purple.png',
+  'images/icons/message-circle-white.png',
+  'images/icons/plus-purple.png',
+  'images/icons/search-purple.png',
+  'images/icons/shield-check-purple.png',
+  'images/icons/shield-check-white.png',
+  'images/icons/sparkles-purple.png',
+  'images/icons/trash-2-purple.png',
+  'images/icons/user-purple.png',
+  'images/icons/x-gray.png',
+  'images/icons/x-white.png',
+]
 
 // The installed WeChat builder matches suffixes literally, not as wildcard globs.
 function excluded(path) {
@@ -34,7 +55,7 @@ test('mini-program package excludes local credentials, private settings and deve
     '.idea/workspace.xml', '.vscode/settings.json', '.claude/settings.local.json',
     '.codemap/cache.json', '.codemap.json', '.codemapignore', '.gitignore',
     'backend/src/main/resources/application.yml', 'uploads/private/student-card.jpg',
-    'scripts/generate_tab_icons.py', 'tests/config.test.mjs', 'README.md',
+    'scripts/generate_tab_icons.py', 'scripts/generate_ui_icons.py', 'tests/config.test.mjs', 'README.md',
     '部署方案.md', 'test_login.ps1', 'create_icons.py', 'debug.log',
     'tls/private.key', 'tls/certificate.pem', 'database-backup.sql',
     'BACKEND\\src\\main\\resources\\application.yml'
@@ -50,7 +71,8 @@ test('packaging boundary preserves all runtime pages, images and injected API co
     'app.js', 'app.json', 'app.wxss', 'sitemap.json', 'utils/api.js', 'utils/config.js',
     'utils/runtime-config.local.js', 'utils/formatTime.js', 'utils/publishNavigation.js',
     ...app.pages.flatMap(page => ['js', 'json', 'wxml', 'wxss'].map(ext => `${page}.${ext}`)),
-    ...app.tabBar.list.flatMap(tab => [tab.iconPath, tab.selectedIconPath])
+    ...app.tabBar.list.flatMap(tab => [tab.iconPath, tab.selectedIconPath]),
+    ...ICON_FILES,
   ]
   required.forEach(path => assert.equal(excluded(path), false, `${path} is required at runtime`))
 })
@@ -62,7 +84,8 @@ test('all files admitted by the packaging rules are known mini-program runtime f
     'utils/api.js', 'utils/config.js', 'utils/formatTime.js',
     'utils/publishNavigation.js', 'utils/runtime-config.local.js',
     ...app.pages.flatMap(page => ['js', 'json', 'wxml', 'wxss'].map(ext => `${page}.${ext}`)),
-    ...app.tabBar.list.flatMap(tab => [tab.iconPath, tab.selectedIconPath])
+    ...app.tabBar.list.flatMap(tab => [tab.iconPath, tab.selectedIconPath]),
+    ...ICON_FILES,
   ])
   const included = []
   function walk(relative = '') {
@@ -78,4 +101,19 @@ test('all files admitted by the packaging rules are known mini-program runtime f
   }
   walk()
   assert.deepEqual(included.filter(path => !expected.has(path)).sort(), [])
+})
+
+test('every icon referenced by a page is present in the runtime package', () => {
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'))
+  const referenced = new Set()
+  for (const page of app.pages) {
+    const layout = readFileSync(new URL(`../${page}.wxml`, import.meta.url), 'utf8')
+    for (const match of layout.matchAll(/\/images\/icons\/[a-z0-9-]+\.png/g)) {
+      referenced.add(match[0].slice(1))
+    }
+  }
+  for (const path of referenced) {
+    assert.ok(ICON_FILES.includes(path), `${path} is not declared as a runtime icon`)
+    assert.equal(excluded(path), false, `${path} must enter the mini-program package`)
+  }
 })

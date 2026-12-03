@@ -1,5 +1,14 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-03：视觉精修（B1 修复 / 字体栈 / 线性图标 / 对比度与触控）
+
+- B1 修复：评审确认 `images/publish-active.png` 是纯 `#5B5BD6` 实心圆角块，加号不可见。新增可重复运行的 `scripts/generate_ui_icons.py`（本机 Pillow 11.3.0，无网络/新依赖），按 24×24 网格、2 单位描边、圆角线帽、透明底绘制；6 张 tab 图标统一为 81×81 RGBA 线条图，常态 `#6B708F`、选中 `#5B5BD6`，发布图标为圆角方框 + 加号。重绘前 `publish-active` bbox 透明像素占比约 **11.4%**（实心块），重绘后约 **41.8%**；其余选中图标为 45.2%（home/compass）与 65.0%（mine/user）。`tests/tab-icons.test.mjs` 新增 bbox 内透明像素 >20% 断言：临时替换为实心块时实际失败（“发布 selected icon looks like a solid block”）；另以缺少加号的中空圆角方框验证中心加号断言失败（“发布 selected icon is missing its plus mark”），均恢复线条图后通过。`scripts/generate_tab_icons.py` 改为兼容入口，防止旧实心图再生。
+- 字体：`app.wxss` 字体栈改为 `-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif`，不加载在线字体；全局正文 400 / line-height 1.55，标题保持 600–700，大段中文行高收敛到 1.5–1.6；统计数字 `font-variant-numeric: tabular-nums` 并收紧字距。未大幅改字号。
+- 图标体系：`scripts/generate_ui_icons.py` 生成的 96×96 PNG 位于 `images/icons/`，按需输出灰/紫/白变体；覆盖 shield-check、clipboard-check、file-text、message-circle、bell、user、trash-2、alert-circle、clock、search、arrow-up-right、plus、image、x、chevron-right、sparkles 等。菜单、空态/错误/加载、图片占位、认证、删除/关闭、返回箭头均改为 `<image>`；`pages/index/index` 搜索框保留原 CSS 放大镜几何与 88rpx 输入高度。没有使用 emoji、在线图标库或外部字体。
+- 对比度与触控：时间/元信息改用 `#6B708F`，次要文字 `#5F6480`；标签前景加深为 `#9C4F1E` / `#1F6F4C` / `#4F46D6`；Hero 小标题改白色，已结束状态加深，未读底色改 `#C24A3F`。`my-publish.action-item`、`applications.item-state-retry`/`renew-link`、`index.empty-btn`、`mine.profile-sheet-close`、`detail.detail-review-link`、`auth.state-retry` 等触控目标补至 ≥88rpx；menu 图标由 `nth-child` 改为认证/审核/申请/私信/通知/昵称/清缓存显式 modifier class。
+- 测试：`node --test tests/*.test.mjs` **190 项通过**，0 失败/跳过；硬门槛 page-contract 15、ui-legibility 8、tab-icons 1、package-boundary 4、page-loading 108，合计 **136 项通过**。新增线性图标空心断言、次要触控目标断言，并让 package-boundary 显式纳入 `images/icons/` 与 WXML 图标引用检查。未改后端、API、AI、`.env.local`、runtime-config 或 private config。
+- 未验证：未做微信开发者工具实际渲染截图，也未做真机 DPR、窄屏、安全区与真实观感确认；线条图标在设备上的发丝粗细、对比度与 `nth-child` 移除后的菜单颜色仍需复看。未提交／推送、未部署。
+
 ## 2026-12-03：小程序视觉改版（浅紫渐变 / 白色卡片 / 胶囊控件）
 
 - 设计语言：全局背景 `#F2F3FF → #FAF9FF`；主色 `#5B5BD6`（辅紫 `#6C63FF`），正文 `#1F2340`，次要 `#7B7F9E`；白色卡片 30rpx 圆角、`rgba(31,35,64,.06)` 柔和阴影；辅助色蓝 `#7C9CFF`、橙 `#FFB26B`、绿 `#4CC38A`。大数字 56–64rpx、标题 34–40rpx、正文 26–28rpx、辅助 24rpx；分段控件为浅灰紫轨道 + 白色选中药丸，按钮为紫色胶囊或浅紫胶囊。

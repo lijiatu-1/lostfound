@@ -20,12 +20,12 @@
         <text wx:if="{{item.itemRemoved}}" class="removed-note">物品已移除 · 申请历史仅供查看</text>
         <text class="card-summary">我的申请 · {{item.content}}</text>
         <text class="card-info">{{item.timeAgo}}</text>
-        <button wx:if="{{item.conversationId}}" class="chat-link" catchtap="goToChat" data-id="{{item.conversationId}}">打开私信 ›</button>
+        <button wx:if="{{item.conversationId}}" class="chat-link" catchtap="goToChat" data-id="{{item.conversationId}}">打开私信<image class="button-chevron" src="/images/icons/chevron-right-gray.png" aria-hidden="true" /></button>
       </view>
     </view>
 
     <view class="empty-state" wx:if="{{claimList.length === 0}}">
-      <text class="empty-icon">申</text>
+      <image class="empty-icon" src="/images/icons/file-text-purple.png" aria-hidden="true" />
       <text class="empty-text">还没有申请记录</text>
       <text class="empty-desc">浏览校园里的失物与招领，找到相关物品后可提交申请。</text>
       <button class="empty-action" bindtap="goExplore">去发现线索</button>

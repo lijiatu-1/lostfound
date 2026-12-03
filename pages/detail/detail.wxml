@@ -10,11 +10,11 @@
       <swiper wx:if="{{item.imageList.length}}" class="detail-swiper" indicator-dots="{{item.imageList.length > 1}}">
         <swiper-item wx:for="{{item.imageList}}" wx:key="*this">
           <image wx:if="{{!failedImageIndexes[index]}}" class="swiper-image" src="{{item}}" mode="aspectFill" bindtap="previewImage" binderror="onDetailImageError" data-index="{{index}}" data-src="{{item}}" />
-          <view wx:else class="swiper-image-fallback"><text class="swiper-fallback-icon">⌕</text><text>图片暂不可见</text></view>
+          <view wx:else class="swiper-image-fallback"><image class="swiper-fallback-icon" src="/images/icons/image-purple.png" aria-hidden="true" /><text>图片暂不可见</text></view>
         </swiper-item>
       </swiper>
       <view wx:else class="detail-image-placeholder {{item.type === 'lost' ? 'placeholder-lost' : 'placeholder-found'}}">
-        <view class="placeholder-orbit"><text class="placeholder-symbol">{{item.type === 'lost' ? '⌕' : '↗'}}</text></view>
+        <view class="placeholder-orbit"><image class="placeholder-symbol" src="/images/icons/image-purple.png" aria-hidden="true" /></view>
         <text class="placeholder-label">{{item.type === 'lost' ? '寻物线索' : '招领信息'}}</text>
         <text class="placeholder-caption">发布者暂未上传物品照片</text>
       </view>
@@ -31,7 +31,10 @@
           <view class="info-item info-status" wx:if="{{item.status === 'resolved'}}"><text>已解决</text></view>
           <view class="info-item info-status" wx:if="{{item.status === 'expired' || isTimeExpired}}"><text>已过期</text></view>
         </view>
-        <view class="detail-review-link" wx:if="{{isOwner && item.status === 'processing'}}" bindtap="goApplications">查看申请记录 ›</view>
+        <view class="detail-review-link" wx:if="{{isOwner && item.status === 'processing'}}" bindtap="goApplications">
+          <text>查看申请记录</text>
+          <image class="detail-review-arrow" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
+        </view>
         <view class="tag-row" wx:if="{{item.tagList.length}}">
           <text class="item-tag" wx:for="{{item.tagList}}" wx:key="*this">{{item}}</text>
         </view>
@@ -97,7 +100,9 @@
             <text class="application-sheet-eyebrow">私密申请 · 仅发布者可见</text>
             <text class="application-sheet-title">{{item.type === 'found' ? '申请认领' : '提供线索'}}</text>
           </view>
-          <view class="application-sheet-close" bindtap="closeApplicationSheet">✕</view>
+          <view class="application-sheet-close" bindtap="closeApplicationSheet" aria-label="关闭申请弹层">
+            <image class="application-sheet-close-img" src="/images/icons/x-gray.png" />
+          </view>
         </view>
         <text class="application-sheet-guide">{{item.type === 'found' ? '描述只有失主知道的物品特征，方便发布者核对。' : '说明你掌握的时间、地点或物品特征，帮助发布者寻找。'}}</text>
         <textarea class="application-sheet-input" value="{{applicationDraft}}" bindinput="onApplicationInput" disabled="{{applying}}" maxlength="500" placeholder="{{item.type === 'found' ? '例如：外壳划痕、物品内的标记等' : '例如：在哪里看到、物品有什么特征'}}" />

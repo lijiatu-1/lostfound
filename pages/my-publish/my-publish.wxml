@@ -17,7 +17,7 @@
     <view class="empty-state" wx:if="{{loading}}"><text class="empty-text">正在加载发布记录...</text></view>
     <view class="empty-state" wx:elif="{{error}}"><text class="empty-text">{{error}}</text><button class="empty-action" bindtap="retry">重试</button></view>
     <view class="empty-state" wx:elif="{{filteredList.length === 0}}">
-      <text class="empty-icon">⌕</text>
+      <image class="empty-icon" src="/images/icons/search-purple.png" aria-hidden="true" />
       <text class="empty-text">{{currentTab === 'all' ? '还没有发布记录' : '还没有这类发布'}}</text>
       <text class="empty-description">{{currentTab === 'all' ? '发布寻物或招领，让校园里的线索找到你。' : '你可以返回全部发布，查看其他状态的物品。'}}</text>
       <button class="empty-action" wx:if="{{currentTab === 'all'}}" bindtap="goPublish">去发布</button>
@@ -28,7 +28,7 @@
     <view class="publish-card" wx:for="{{filteredList}}" wx:key="id" bindtap="goToDetail" data-id="{{item.id}}">
       <image wx:if="{{item.image && !item.imageLoadFailed}}" class="card-image" src="{{item.image}}" mode="aspectFill" binderror="onItemImageError" data-id="{{item.id}}" data-src="{{item.image}}" />
       <view wx:else class="card-image-placeholder">
-        <text class="card-image-icon">{{item.type === 'lost' ? '⌕' : '↗'}}</text>
+        <image class="card-image-icon" src="/images/icons/image-purple.png" aria-hidden="true" />
         <text wx:if="{{item.imageLoadFailed}}" class="card-image-error">图片暂不可见</text>
       </view>
       <view class="card-content">

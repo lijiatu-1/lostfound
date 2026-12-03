@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 
 const root = path.resolve(import.meta.dirname, '..')
 
-function visiblePixelCount(png) {
+function imageStats(png) {
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   let offset = 8
   let width = 0
@@ -32,6 +32,11 @@ function visiblePixelCount(png) {
   let previous = Buffer.alloc(rowSize)
   let position = 0
   let visible = 0
+  let centerInk = 0
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
   for (let y = 0; y < height; y++) {
     const filter = scanlines[position++]
     const row = Buffer.from(scanlines.subarray(position, position + rowSize))
@@ -52,19 +57,49 @@ function visiblePixelCount(png) {
       } else assert.equal(filter, 0, 'unsupported PNG row filter')
       row[x] = (row[x] + predictor) & 255
     }
-    for (let x = 3; x < rowSize; x += 4) if (row[x] > 0) visible++
+    for (let x = 3; x < rowSize; x += 4) {
+      if (row[x] > 0) {
+        visible++
+        const pixelX = (x - 3) / 4
+        if (pixelX < minX) minX = pixelX
+        if (pixelX > maxX) maxX = pixelX
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+        if (pixelX >= width * 0.35 && pixelX <= width * 0.65 && y >= height * 0.35 && y <= height * 0.65) {
+          centerInk++
+        }
+      }
+    }
     previous = row
   }
-  return visible
+  const bboxArea = (maxX - minX + 1) * (maxY - minY + 1)
+  return {
+    width,
+    height,
+    visible,
+    centerInk,
+    transparentRatio: 1 - visible / bboxArea,
+  }
 }
 
-test('all tab bar images contain visible artwork and selected variants', () => {
+test('all tab bar images are hollow line icons that remain visible when selected', () => {
   const tabs = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).tabBar.list
   for (const tab of tabs) {
     const regular = fs.readFileSync(path.join(root, tab.iconPath))
     const selected = fs.readFileSync(path.join(root, tab.selectedIconPath))
-    assert.ok(visiblePixelCount(regular) > 800, `${tab.text} icon is blank`)
-    assert.ok(visiblePixelCount(selected) > 800, `${tab.text} selected icon is blank`)
+    const regularStats = imageStats(regular)
+    const selectedStats = imageStats(selected)
+    assert.equal(regularStats.width, 81, `${tab.text} icon width must be 81`)
+    assert.equal(regularStats.height, 81, `${tab.text} icon height must be 81`)
+    assert.ok(regularStats.visible > 800, `${tab.text} icon is blank`)
+    assert.ok(selectedStats.visible > 800, `${tab.text} selected icon is blank`)
+    assert.ok(regularStats.transparentRatio > 0.2,
+      `${tab.text} icon looks like a solid block instead of a line icon`)
+    assert.ok(selectedStats.transparentRatio > 0.2,
+      `${tab.text} selected icon looks like a solid block instead of a line icon`)
+    if (tab.pagePath.endsWith('/publish')) {
+      assert.ok(selectedStats.centerInk > 0, `${tab.text} selected icon is missing its plus mark`)
+    }
     assert.notDeepEqual(regular, selected, `${tab.text} needs a selected variant`)
   }
 })

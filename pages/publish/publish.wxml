@@ -16,17 +16,20 @@
       <view class="image-item" wx:for="{{imageAssets}}" wx:key="assetId">
         <image wx:if="{{!item.previewFailed}}" class="grid-image" src="{{item.url}}" mode="aspectFill" binderror="onImagePreviewError" data-asset-id="{{item.assetId}}" data-src="{{item.url}}" />
         <view wx:else class="grid-image grid-image-failed">图片暂不可见</view>
-        <view class="image-delete" catchtap="deleteImage" data-index="{{index}}">✕</view>
+        <view class="image-delete" catchtap="deleteImage" data-index="{{index}}" aria-label="删除图片">
+          <image class="image-delete-icon" src="/images/icons/x-white.png" />
+        </view>
       </view>
       <view class="image-add" wx:if="{{imageAssets.length < 9}}" bindtap="chooseImage">
-        <text class="add-icon">+</text>
+        <image class="add-icon" src="/images/icons/plus-purple.png" aria-hidden="true" />
         <text class="add-text">{{imageAssets.length}}/9</text>
       </view>
     </view>
     <text class="upload-hint">最多 9 张。清晰的照片更容易帮助辨认，请勿上传校园卡等敏感信息。</text>
     <text wx:if="{{hasLegacyImages}}" class="legacy-image-hint">这条历史发布含旧图片，现已停止直接展示。未改动图片时保存会保留原记录；重新上传或删除图片后，将以当前图片列表替换。</text>
     <view class="ai-btn" wx:if="{{imageAssets.length > 0 && !imageUploading}}" bindtap="aiRecognize">
-      <text class="ai-btn-text">{{aiLoading ? '正在识别...' : aiConfirming ? '等待识图确认...' : '✦  用首张照片辅助填写'}}</text>
+      <image class="ai-btn-icon" src="/images/icons/sparkles-purple.png" aria-hidden="true" />
+      <text class="ai-btn-text">{{aiLoading ? '正在识别...' : aiConfirming ? '等待识图确认...' : '用首张照片辅助填写'}}</text>
     </view>
     <view wx:if="{{aiError}}" class="ai-feedback ai-feedback-error">
       <text class="ai-feedback-text">{{aiError}}</text>
@@ -43,7 +46,10 @@
       <text class="form-label">类型</text>
       <view class="type-selector {{editMode || submitting || aiLoading ? 'disabled' : ''}}" bindtap="switchType">
         <text class="type-text">{{type === 'lost' ? '寻物 · 我丢了东西' : '招领 · 我捡到物品'}}</text>
-        <text class="type-arrow">{{editMode ? '不可更改' : '切换 ›'}}</text>
+        <view class="type-arrow">
+          <text>{{editMode ? '不可更改' : '切换'}}</text>
+          <image wx:if="{{!editMode}}" class="type-arrow-icon" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
+        </view>
       </view>
     </view>
     <view class="form-item">

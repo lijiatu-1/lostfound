@@ -1,18 +1,18 @@
 <view class="page">
   <view class="page-heading"><text class="eyebrow">安全沟通 · 双方可见</text><text class="title">私信会话</text><text class="subtitle">申请获批后，双方在这里核对线索、约定交接。</text></view>
-  <view wx:if="{{loading}}" class="state"><view class="state-symbol">···</view><text class="state-title">正在读取会话</text></view>
-  <view wx:elif="{{error}}" class="state"><view class="state-symbol">!</view><text class="state-title">暂时无法加载会话</text><text class="state-description">{{error}}</text><button class="retry-btn" bindtap="retry">重新连接</button></view>
-  <view wx:elif="{{!conversations.length}}" class="state"><view class="state-symbol">聊</view><text class="state-title">还没有私信会话</text><text class="state-description">申请获批后会出现在这里。你也可以先去发现页寻找线索。</text><button class="discover-btn" bindtap="goDiscover">去发现线索</button></view>
+  <view wx:if="{{loading}}" class="state"><view class="state-symbol"><image class="state-symbol-img" src="/images/icons/clock-purple.png" aria-hidden="true" /></view><text class="state-title">正在读取会话</text></view>
+  <view wx:elif="{{error}}" class="state"><view class="state-symbol"><image class="state-symbol-img" src="/images/icons/alert-circle-purple.png" aria-hidden="true" /></view><text class="state-title">暂时无法加载会话</text><text class="state-description">{{error}}</text><button class="retry-btn" bindtap="retry">重新连接</button></view>
+  <view wx:elif="{{!conversations.length}}" class="state"><view class="state-symbol"><image class="state-symbol-img" src="/images/icons/message-circle-purple.png" aria-hidden="true" /></view><text class="state-title">还没有私信会话</text><text class="state-description">申请获批后会出现在这里。你也可以先去发现页寻找线索。</text><button class="discover-btn" bindtap="goDiscover">去发现线索</button></view>
   <block wx:else>
     <view class="card" wx:for="{{conversations}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-      <view class="card-icon">聊</view>
+      <view class="card-icon"><image class="card-icon-img" src="/images/icons/message-circle-purple.png" aria-hidden="true" /></view>
       <view class="card-main">
         <text class="card-title">{{item.itemTitle || ('物品 #' + item.itemId)}}</text>
         <view class="card-status-row"><text class="status-chip {{item.status === 'open' ? 'status-open' : 'status-closed'}}">{{item.status === 'open' ? '沟通中' : '已结束'}}</text><text class="meta">最近 {{item.timeAgo}}</text></view>
         <text class="card-summary">{{item.unreadCount > 0 ? '有新消息，点击查看' : (item.status === 'open' ? '点击继续核对物品线索' : '可回看历史消息，无法继续发送')}}</text>
       </view>
       <text wx:if="{{item.unreadCount > 0}}" class="unread-badge">{{item.unreadCount > 99 ? '99+' : item.unreadCount}}</text>
-      <text class="card-arrow">›</text>
+      <image class="card-arrow" src="/images/icons/chevron-right-gray.png" aria-hidden="true" />
     </view>
   </block>
 </view>

@@ -1,6 +1,6 @@
 <view class="page">
-  <view wx:if="{{loading}}" class="state"><view class="state-symbol">···</view><text class="state-title">正在读取对话</text></view>
-  <view wx:elif="{{error}}" class="state"><view class="state-symbol">!</view><text class="state-title">暂时无法打开对话</text><text class="state-description">{{error}}</text><button wx:if="{{missingConversation}}" class="retry-btn" bindtap="backToConversations">查看私信列表</button><button wx:else class="retry-btn" bindtap="retry">重新连接</button></view>
+  <view wx:if="{{loading}}" class="state"><view class="state-symbol"><image class="state-symbol-img" src="/images/icons/clock-purple.png" aria-hidden="true" /></view><text class="state-title">正在读取对话</text></view>
+  <view wx:elif="{{error}}" class="state"><view class="state-symbol"><image class="state-symbol-img" src="/images/icons/alert-circle-purple.png" aria-hidden="true" /></view><text class="state-title">暂时无法打开对话</text><text class="state-description">{{error}}</text><button wx:if="{{missingConversation}}" class="retry-btn" bindtap="backToConversations">查看私信列表</button><button wx:else class="retry-btn" bindtap="retry">重新连接</button></view>
   <block wx:else>
     <view class="chat-heading">
       <view class="chat-heading-top"><text class="chat-eyebrow">关于这件物品</text><text class="status-chip {{conversation.status === 'open' ? 'status-open' : 'status-closed'}}">{{conversation.status === 'open' ? '沟通中' : '已结束'}}</text></view>
@@ -13,7 +13,7 @@
       <view class="older-control" wx:if="{{hasOlder || olderError}}">
         <button class="older-button" loading="{{loadingOlder}}" disabled="{{loadingOlder}}" bindtap="loadOlder">{{olderError || '加载更早消息'}}</button>
       </view>
-      <view class="empty" wx:if="{{!messages.length}}"><view class="empty-symbol">聊</view><text class="empty-title">从核对线索开始</text><text class="empty-description">还没有消息。可以先描述物品的可见特征，再商量安全的交接地点。</text></view>
+      <view class="empty" wx:if="{{!messages.length}}"><view class="empty-symbol"><image class="empty-symbol-img" src="/images/icons/message-circle-purple.png" aria-hidden="true" /></view><text class="empty-title">从核对线索开始</text><text class="empty-description">还没有消息。可以先描述物品的可见特征，再商量安全的交接地点。</text></view>
       <view id="msg-{{item.id}}" class="row {{item.mine ? 'mine' : ''}}" wx:for="{{messages}}" wx:key="id">
         <view class="bubble">{{item.content}}</view>
         <view class="time">{{item.timeAgo}}</view>
