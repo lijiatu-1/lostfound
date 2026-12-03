@@ -206,3 +206,60 @@
 
 
 2026-12-02 哈希文档聚焦复核：**通过**。当前 `backend/target/lost-found-1.0.0.jar` 为 34,286,770 字节、SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；README、backend/README、DEPLOYMENT、RELEASE_READINESS、DEVLOG 当前条目及 QA 业务修复段均已引用该值，原首次构建哈希仅保留在第八节历史说明；JAR 时间戳/重建说明、全新 dev 等待 `media_assets=7` 与 prod 无演示初始化说明均已核对；`git diff --name-only` 仅有 Markdown 文档，前端 188 项通过。
+
+
+---
+
+## 十、2026-12-03 识图切换 Qwen3.7-Flash（阿里云百炼）独立验收（HEAD `aaa2a69`）
+
+**结论：通过。** 全量回归、8091 环境重启、前端授权文案/错误分支、8091 基本功能均通过；真实百炼识图授权调用**仅执行一次并成功**（HTTP 200，6,755 ms），结果字段有效。JAR 实际哈希与当前文档一致；未改代码、`.env.local`、runtime-config，未 commit/push，未部署。
+
+### 1. 全量回归与产物
+
+| 检查 | 实际结果 | 状态 |
+| --- | --- | --- |
+| 前端 `node --test tests/*.test.mjs` | **188 通过**，0 失败/跳过；[日志](test-evidence/20261203-frontend-tests.log) | **通过** |
+| 后端 `mvn --offline --batch-mode verify` | **BUILD SUCCESS**；Surefire **238** + Failsafe **6** = **244**，0 失败/错误/跳过；[日志](test-evidence/20261203-backend-verify.log) | **通过** |
+| JAR | `backend/target/lost-found-1.0.0.jar`，**34,289,538 字节**，SHA-256 **`662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`**；与 README/backend README/DEPLOYMENT/RELEASE_READINESS 当前记录一致；[哈希证据](test-evidence/20261203-jar.sha256.log) | **通过** |
+| 时间戳说明 | README 第 32 行、backend README 第 3 行、DEPLOYMENT 第 71 行等已有“JAR 含构建时间戳、同源码重建可能不同、部署前以实际产物为准”的说明 | **通过** |
+
+### 2. 8091 环境重启与基本功能
+
+- 停止旧 8091 后，按 `.env.local` 逐行读取环境（不 `source`，DB_URL 的 `&` 原样保留）并使用当前 JAR 重启；重启输出仅含 `keyPresent=true`、`aiEnabled=true` 和 PID/条数，**未输出 Key、密码或 JWT**；[重启记录](test-evidence/20261203-restart-8091.log)、[环境存在性记录](test-evidence/20261203-env-presence.log)。
+- 8091 `/api/items`：**7 条 active**，images 为 10–16；匿名 `/api/conversations` **401**；`/api/items/1` 详情 **200**；[核对记录](test-evidence/20261203-8091-check.log)。
+
+### 3. 真实百炼识图（仅一次）
+
+使用管理员 mock 登录，调用 `POST /api/ai/recognize {assetId:10}`（asset 10 为 admin 的 AirPods 演示图，已只读核验 owner/purpose）：
+
+| 字段 | 结果 |
+| --- | --- |
+| HTTP 状态 | **200** |
+| 耗时 | **6,755 ms**（脚本总耗时 7,141 ms） |
+| success | **true** |
+| title | **「白色无线耳机充电盒」**，有效 |
+| description | 有效，非空且 42 字符（≤50） |
+| category | **电子产品**，属于允许集合 |
+| code/message | 无错误码/错误消息 |
+| 调用次数 | **仅 1 次，未重试**；`ai_usage` 当日 request_count 调用前=2、调用后=**3**；[用量记录](test-evidence/20261203-ai-usage.log) |
+
+安全说明：请求/响应未输出 Key、图片、上游正文或异常对象；识别脚本在打印成功结果后触发 Node/libuv 退出断言（exit 127），但 HTTP 响应已完整返回，服务未受影响，且未再次调用。证据 [20261203-ai-once.log](test-evidence/20261203-ai-once.log)。
+
+### 4. 前端授权文案与错误分支
+
+- 发布页确认弹窗/失败文案为 **“通义千问（阿里云百炼）”**（`pages/publish/publish.js`），无“智谱”残留文案。
+- `utils/api.js` 的 AI reasonCode 白名单仍包含既有超时、繁忙、频率、额度、账号、结果异常等分支；`AI_DAILY_LIMIT_REACHED` 仍仅由 HTTP 429 + 本地限额触发；前端 188 项回归（含授权文案与上游错误不冒充本地限额用例）通过。
+- 说明：当前 README/backend README/DEPLOYMENT/RELEASE_READINESS 与 QA 下文的 2026-12-03 段仍写“Key 尚未填入／真实百炼未调用”，是本次授权调用前的状态；本次调用已成功，相关文档表述已过时。本轮按约束只更新 QA 与验收报告，未改其他文档；建议后续同步真实调用结果。
+
+### 5. 未验证与剩余部署步骤
+
+- 仅验证了一张内置 AirPods 演示图的真实识别成功，不能外推到其他图片、内容审核失败、真实用户长文本/相册照片、真机页面回填与内容展示。
+- 真实微信登录、双账号真机、生产 HTTPS/合法域名、生产图片卷/备份、最终小程序包、远端 CI 仍未验证。
+- 部署前：同步真实调用结果到当前文档；轮换/保管 DashScope Key，旧智谱 Key 撤销；按生产环境变量与私密卷部署；在真机用新 Key 完成一次实际页面确认/回填。
+- 本轮未部署、未上传、未调用真实微信；真实 AI 调用仅此一次。
+
+### 6. 本轮证据
+
+- [20261203-backend-verify.log](test-evidence/20261203-backend-verify.log) / [20261203-frontend-tests.log](test-evidence/20261203-frontend-tests.log)
+- [20261203-jar.sha256.log](test-evidence/20261203-jar.sha256.log) / [20261203-restart-8091.log](test-evidence/20261203-restart-8091.log) / [20261203-env-presence.log](test-evidence/20261203-env-presence.log)
+- [20261203-ai-once.log](test-evidence/20261203-ai-once.log) / [20261203-ai-usage.log](test-evidence/20261203-ai-usage.log) / [20261203-8091-check.log](test-evidence/20261203-8091-check.log)
