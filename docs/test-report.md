@@ -323,3 +323,59 @@
 - [20261203-ui-scope.log](test-evidence/20261203-ui-scope.log) / [20261203-ui-structure.log](test-evidence/20261203-ui-structure.log) / [20261203-ui-elements.log](test-evidence/20261203-ui-elements.log)
 - [20261203-ui-icons.log](test-evidence/20261203-ui-icons.log) / [20261203-ui-css-scan.log](test-evidence/20261203-ui-css-scan.log) / [20261203-ui-contrast.log](test-evidence/20261203-ui-contrast.log)
 - [20261203-ui-8091.log](test-evidence/20261203-ui-8091.log)
+
+
+---
+
+## 十二、2026-12-03 字体/线性图标精修独立复验（HEAD `e62311f`）
+
+**结论：B1 已修复；静态/结构验收通过，真实视觉渲染仍待微信开发者工具/真机确认。** 本轮仅视觉/图标/字体/文档及对应测试、图标生成脚本变化；页面 JS 与后端未改，8091 未重启、未调用真实微信/智谱。未改代码/配置，未 commit/push、未部署。
+
+### 1. 全量前端与硬门槛
+
+| 检查 | 实际结果 | 状态 |
+| --- | --- | --- |
+| `node --test tests/*.test.mjs` | **190 通过**，0 失败/跳过；[日志](test-evidence/20261203-ui-polish-full-tests.log) | **通过** |
+| `page-contract` | **15 通过**，0 失败/跳过；[硬门槛日志](test-evidence/20261203-ui-polish-hard-gates.log) | **通过** |
+| `ui-legibility` | **8 通过**，0 失败/跳过 | **通过（不含颜色对比断言）** |
+| `tab-icons` | **1 通过**，0 失败/跳过 | **通过** |
+| `package-boundary` | **4 通过**，0 失败/跳过 | **通过** |
+| `page-loading` | **108 通过**，0 失败/跳过 | **通过** |
+
+### 2. B1 与 tab 图标
+
+- `images/publish-active.png`：**81×81 RGBA**，线框圆角方框 + 可见加号；像素统计透明占比 **41.8%**、中心墨迹 376；修复前（`935cc63`）透明占比约 **11.4%**，实心块问题已关闭。[图标证据](test-evidence/20261203-ui-polish-icons.log)
+- `home-active` 与 `mine-active` 均为空心线框，透明占比 **45.2% / 65.0%**，不是实心块；常态/选中色分别为 **#6B708F / #5B5BD6**，与 `app.json` tabBar 一致。
+- 强化后的 `tab-icons` 断言独立负向对照：实心块实际失败“发布 selected icon looks like a solid block”；无加号中空方框实际失败“发布 selected icon is missing its plus mark”；恢复当前线框后通过。[负向对照](test-evidence/20261203-ui-polish-negative.log)
+
+### 3. 图标完整性与包边界
+
+- WXML 引用的 **19 个** `/images/icons/*.png` 全部存在，均为 **96×96 RGBA**，非透明像素正常；无缺失。[图标引用](test-evidence/20261203-ui-polish-icons.log)
+- 6 张 tab 图标均 **81×81 RGBA**、非透明像素 1447–2613、bbox 可见；`app.json` 3 个 tab 路径与普通/选中图标正确，tabBar 颜色 **#6B708F / #5B5BD6 / #FFFFFF**。
+- `package-boundary` 4 项通过：`images/icons/` 与 runtime-config 在包内，后端/上传/测试/私有配置排除；新增 WXML 图标引用检查也通过。
+
+### 4. 对比度、触控与搜索几何
+
+- `ui-legibility` 8 项通过：关键文字 ≥24rpx；`my-publish.action-item`、`index.empty-btn`、`applications.item-state-retry`/`renew-link`、`mine.profile-sheet-close`、`detail.detail-review-link`、`auth.state-retry` 等次要触控目标 ≥88rpx；搜索图标几何与 88rpx 输入高度断言通过。
+- 独立近似对比度（WCAG 参考）：次要 `#5F6480`/白 **5.80:1**、元信息 `#6B708F`/白 **4.84:1**、标签 **5.35–5.83:1**、未读徽标 **4.83:1**、已结束 **5.19:1**、resolved/pending/rejected **5.91–6.11:1** 均达标。
+- **残余风险**：Hero 描述在渐变最亮端约 **3.28:1**（中点约 4.36）、Hero 小标题约 **4.04:1**，低于小字号 WCAG AA 4.5:1；`ui-legibility` 未断言颜色对比，需真机/实际渲染判断。[对比记录](test-evidence/20261203-ui-polish-contrast.log)
+- 发现页 `search-input`/`search-input-wrap`/`search-submit` 仍为 88rpx，搜索几何测试通过；分类栏 80→88rpx 时列表高度同步调整，未发现结构回归。
+
+### 5. 功能与运行态
+
+- `git diff 935cc63..e62311f` 未改页面 JS 或后端 Java；修改为页面 WXML/WXSS、`app.wxss`/`app.json`（tabBar 常态色）、图标、图标生成脚本、测试与文档。[范围](test-evidence/20261203-ui-polish-scope.log)
+- `page-loading` 108 项与 `page-contract` 15 项通过；搜索/分段/分类/卡片/分页、详情申请/批准/弹层/固定栏、申请/审核、聊天输入、我的发布操作入口仍在。[元素](test-evidence/20261203-ui-polish-elements.log)
+- 8091 未重启、未改动：`/api/items` 仍 **7 条 active、images 10–16**，匿名 `/api/conversations` **401**。[记录](test-evidence/20261203-ui-polish-8091.log)
+
+### 6. 文档与未验证视觉项
+
+- DEVLOG/QA 当前记录为 190 项、硬门槛 136 项，与实测一致；B1 的修复前/后透明占比和负向对照可复现。README 的“WCAG 近似对比度”建议限定为改进/近似，因 Hero 亮部仍有低于 AA 的项，不能表述为全面达标。
+- **待用户在微信开发者工具/真机确认**：系统字体回退与中文行高；tab 图标发丝粗细/DPR/选中态；Hero 文字在实际渐变上的可读性；首页/详情/聊天/认证/审核/窄屏/安全区布局；88rpx 触控目标的实际手感。
+- 命令行门槛只证明静态尺寸/结构/图标像素与测试断言，不证明真实渲染。
+
+### 7. 本轮证据
+
+- [20261203-ui-polish-full-tests.log](test-evidence/20261203-ui-polish-full-tests.log) / [20261203-ui-polish-hard-gates.log](test-evidence/20261203-ui-polish-hard-gates.log)
+- [20261203-ui-polish-negative.log](test-evidence/20261203-ui-polish-negative.log) / [20261203-ui-polish-icons.log](test-evidence/20261203-ui-polish-icons.log)
+- [20261203-ui-polish-contrast.log](test-evidence/20261203-ui-polish-contrast.log) / [20261203-ui-polish-scope.log](test-evidence/20261203-ui-polish-scope.log) / [20261203-ui-polish-elements.log](test-evidence/20261203-ui-polish-elements.log)
+- [20261203-ui-polish-8091.log](test-evidence/20261203-ui-polish-8091.log)
