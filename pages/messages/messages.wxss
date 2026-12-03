@@ -1,29 +1,30 @@
-.container { display: flex; flex-direction: column; box-sizing: border-box; height: 100vh; background: #f4f7f5; }
-.msg-header { display: flex; align-items: flex-end; justify-content: space-between; padding: 34rpx 28rpx 27rpx; border-bottom: 1rpx solid #e8efe8; background: #fff; }
-.msg-eyebrow { display: block; color: #287966; font-size: 19rpx; font-weight: 700; letter-spacing: 3rpx; }
-.msg-title { display: block; margin-top: 8rpx; color: #1e4034; font-size: 35rpx; font-weight: 700; }
+.container { display: flex; flex-direction: column; box-sizing: border-box; height: 100vh; background: transparent; }
+.msg-header { display: flex; align-items: flex-end; justify-content: space-between; padding: 34rpx 28rpx 27rpx; background: transparent; }
+.msg-eyebrow { display: block; color: #5B5BD6; font-size: 19rpx; font-weight: 700; letter-spacing: 3rpx; }
+.msg-title { display: block; margin-top: 8rpx; color: #1F2340; font-size: 38rpx; font-weight: 700; }
 .msg-actions { display: flex; gap: 9rpx; }
-.msg-mark-all { display: flex; align-items: center; justify-content: center; min-height: 88rpx; padding: 0 12rpx; color: #24735d; font-size: 24rpx; font-weight: 700; }
+.msg-mark-all { display: flex; align-items: center; justify-content: center; min-height: 88rpx; padding: 0 14rpx; color: #5B5BD6; font-size: 24rpx; font-weight: 700; }
 .msg-action-disabled { opacity: .55; }
-.chat-entry { display: flex; flex-shrink: 0; align-items: center; gap: 17rpx; margin: 20rpx 24rpx 0; padding: 22rpx; border-radius: 21rpx; background: #e6f3eb; }
-.chat-entry:active { opacity: .78; }
-.chat-entry-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 66rpx; height: 66rpx; border-radius: 17rpx; background: #cce9d7; color: #1b7058; font-size: 29rpx; font-weight: 700; }
+.chat-entry { display: flex; flex-shrink: 0; align-items: center; gap: 17rpx; margin: 20rpx 24rpx 0; padding: 24rpx; border-radius: 30rpx; background: linear-gradient(135deg, #F1F0FF, #EEF4FF); box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .05); }
+.chat-entry:active { opacity: .8; }
+.chat-entry-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 70rpx; height: 70rpx; border-radius: 22rpx; background: #5B5BD6; color: #fff; font-size: 29rpx; font-weight: 700; }
 .chat-entry-copy { flex: 1; min-width: 0; }
-.chat-entry-title { display: block; color: #204f3b; font-size: 27rpx; font-weight: 700; }
-.chat-entry-caption { display: block; overflow: hidden; margin-top: 4rpx; color: #536f5d; font-size: 24rpx; text-overflow: ellipsis; white-space: nowrap; }
-.chat-entry-badge { display: flex; flex-shrink: 0; align-items: center; justify-content: center; min-width: 36rpx; height: 36rpx; padding: 0 6rpx; border-radius: 18rpx; background: #bd6548; color: #fff; font-size: 21rpx; font-weight: 700; }
-.chat-entry-arrow { color: #638e74; font-size: 36rpx; }
-.loading-wrap, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280rpx; margin: 24rpx; border-radius: 23rpx; background: #fff; color: #839788; text-align: center; }
+.chat-entry-title { display: block; color: #1F2340; font-size: 27rpx; font-weight: 700; }
+.chat-entry-caption { display: block; overflow: hidden; margin-top: 4rpx; color: #7B7F9E; font-size: 24rpx; text-overflow: ellipsis; white-space: nowrap; }
+.chat-entry-badge { display: flex; flex-shrink: 0; align-items: center; justify-content: center; min-width: 36rpx; height: 36rpx; padding: 0 6rpx; border-radius: 18rpx; background: #E06B5E; color: #fff; font-size: 21rpx; font-weight: 700; }
+.chat-entry-arrow { color: #A5A8C0; font-size: 36rpx; }
+.loading-wrap, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280rpx; margin: 24rpx; border-radius: 30rpx; background: #fff; color: #7B7F9E; text-align: center; }
 .loading-text, .empty-text { font-size: 25rpx; }
-.empty-icon { margin-bottom: 12rpx; color: #6da184; font-size: 58rpx; }
-.empty-retry { margin-top: 20rpx; border-radius: 14rpx; background: #1c7461; color: #fff; }
+.empty-icon { margin-bottom: 12rpx; color: #5B5BD6; font-size: 58rpx; }
+.empty-retry { margin-top: 20rpx; border-radius: 20rpx; background: #5B5BD6; color: #fff; }
+.empty-retry::after { border: 0; }
 .msg-list { flex: 1; box-sizing: border-box; height: 0; padding: 22rpx 24rpx; }
-.list-footer { padding: 20rpx 0 30rpx; color: #91a29a; font-size: 23rpx; text-align: center; }
-.list-footer-retry { color: #176f60; }
-.msg-item { display: flex; align-items: flex-start; margin-bottom: 16rpx; padding: 24rpx; border-radius: 22rpx; background: #fff; box-shadow: 0 5rpx 19rpx rgba(25,65,53,.05); }
+.list-footer { padding: 20rpx 0 30rpx; color: #A5A8C0; font-size: 23rpx; text-align: center; }
+.list-footer-retry { color: #5B5BD6; }
+.msg-item { display: flex; align-items: flex-start; margin-bottom: 16rpx; padding: 24rpx; border-radius: 30rpx; background: #fff; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .055); }
 .msg-content { flex: 1; min-width: 0; }
 .msg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12rpx; margin-bottom: 9rpx; }
-.msg-name { overflow: hidden; color: #2a4738; font-size: 27rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.msg-time { flex-shrink: 0; color: #607767; font-size: 24rpx; }
-.msg-text { display: block; overflow: hidden; color: #526e5e; font-size: 26rpx; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
-.msg-dot { flex-shrink: 0; width: 13rpx; height: 13rpx; margin: 13rpx 0 0 13rpx; border-radius: 50%; background: #bd6548; }
+.msg-name { overflow: hidden; color: #1F2340; font-size: 27rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.msg-time { flex-shrink: 0; color: #A5A8C0; font-size: 24rpx; }
+.msg-text { display: block; overflow: hidden; color: #7B7F9E; font-size: 26rpx; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+.msg-dot { flex-shrink: 0; width: 14rpx; height: 14rpx; margin: 13rpx 0 0 13rpx; border-radius: 50%; background: #5B5BD6; }

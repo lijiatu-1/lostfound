@@ -45,7 +45,7 @@
     </view>
 
     <view class="tips-card">
-      <text class="tips-title">💡 认证说明</text>
+      <text class="tips-title">认证说明</text>
       <text class="tips-item">• 提交后将由管理员进行审核</text>
       <text class="tips-item">• 审核通过后将获得完整使用权限</text>
       <text class="tips-item">• 同一学号仅能绑定一个微信账号</text>

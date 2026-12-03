@@ -14,16 +14,16 @@
     "pages/admin-cert/admin-cert"
   ],
   "window": {
-    "backgroundTextStyle": "light",
+    "backgroundTextStyle": "dark",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "校园失物招领",
-    "navigationBarBackgroundColor": "#ffffff",
-    "backgroundColor": "#f4f7f5"
+    "navigationBarBackgroundColor": "#F6F6FF",
+    "backgroundColor": "#F2F3FF"
   },
   "tabBar": {
-    "color": "#6c8277",
-    "selectedColor": "#176f60",
-    "borderStyle": "black",
+    "color": "#7B7F9E",
+    "selectedColor": "#5B5BD6",
+    "borderStyle": "white",
     "backgroundColor": "#ffffff",
     "list": [
       {

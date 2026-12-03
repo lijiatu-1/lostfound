@@ -36,7 +36,7 @@
 
 应用把 `QWEN_BASE_URL` 去尾斜杠后拼接 `/chat/completions`，并强制 HTTPS 且 host 仅为 `dashscope.aliyuncs.com`／`dashscope-intl.aliyuncs.com`、路径为 `compatible-mode/v1`；不接受任意代理 URL。连接超时 5 秒、读取超时 30 秒（前端仍 45 秒）。DashScope 错误分类：超时 `AI_PROVIDER_TIMEOUT`；其他 I/O `AI_PROVIDER_UNAVAILABLE`；5xx `AI_PROVIDER_BUSY`；401/403/404 `AI_PROVIDER_REJECTED`；400 且 `error.code` 含 `data_inspection` 为 `AI_RECOGNITION_FAILED`（内容审核，可换图或手填）；429 的 `limit_requests`／`Throttling.RateQuota`／`rate_limit` 为 `AI_PROVIDER_RATE_LIMITED`，`insufficient_quota`／`account_arrears`／`Throttling.AllocationQuota` 等为 `AI_PROVIDER_QUOTA_EXCEEDED`，权限类为 `AI_PROVIDER_ACCOUNT_UNAVAILABLE`，未知为 `AI_PROVIDER_RESTRICTED`。只读取至多 4096 字节错误体的字符串 `error.code`，日志只记 HTTP 状态与规范化白名单码或 `unknown`，不记录正文、Key、照片或异常对象。
 
-当前未调用真实百炼 API：`DASHSCOPE_API_KEY` 尚未填入 `.env.local`，测试全部使用模拟上游；Key 缺失时 AI 返回 503。用户需自行在私有环境填入 Key（不要提交），旧 `ZHIPU_API_KEY` 不再使用并应撤销／轮换。真实识图、内容审核提示和真机回填仍须在 Key 就绪后用无隐私演示图验收。
+2026-12-03 本机已配置 `DASHSCOPE_API_KEY` 并完成一次真实识别（assetId=10 演示图，HTTP 200，6.755 秒，字段有效）；真实相册照片、内容审核异常与真机回填仍待验收。未配置 Key 时 AI 仍返回 503；旧 `ZHIPU_API_KEY` 不再使用并应撤销／轮换。
 
 以下 2026-10-16／10-15 记录属于旧提供方（智谱）历史，不代表当前 Qwen 行为：
 
@@ -54,7 +54,7 @@
 
 ## 上线前验收
 
-2026-12-03 当前完整构建（识图提供方切换后）：后端 244 项（Surefire 238 + Failsafe 6）、前端 188 项全部通过，0 失败／错误／跳过；AI 单元／隔离 HTTP／生产配置测试覆盖 DashScope endpoint、Data URL、401/403/404、400 内容审核、429 频率/额度、5xx、超时与不泄露正文/Key。JAR 为 `backend/target/lost-found-1.0.0.jar`（34,289,538 字节），SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`。未配置 `DASHSCOPE_API_KEY`，未调用真实百炼 API；旧 `ZHIPU_*` 不再使用。本轮未新增依赖，OSV 仍为 2026-12-02 的 130 个第三方包 0 命中记录。以下 2026-12-02 及更早数字保留为历史。
+2026-12-03 当前完整构建（识图提供方切换后）：后端 244 项（Surefire 238 + Failsafe 6）、前端 188 项全部通过，0 失败／错误／跳过；AI 单元／隔离 HTTP／生产配置测试覆盖 DashScope endpoint、Data URL、401/403/404、400 内容审核、429 频率/额度、5xx、超时与不泄露正文/Key。JAR 为 `backend/target/lost-found-1.0.0.jar`（34,289,538 字节），SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`。本机已配置 Key 并完成一次真实识别（assetId=10 演示图，HTTP 200，6.755 秒）；真实相册照片、内容审核异常与真机回填未验收；旧 `ZHIPU_*` 不再使用。本轮未新增依赖，OSV 仍为 2026-12-02 的 130 个第三方包 0 命中记录。以下 2026-12-02 及更早数字保留为历史。
 
 2026-12-02 当时完整构建（业务可靠性修复后）：后端 227 项（Surefire 221 + Failsafe 6）、前端 188 项全部通过，0 失败／错误／跳过；隔离真实 HTTP 冒烟 33 步通过，覆盖重新开放关闭 accepted、已读边界、read-all 截止、评论路径/404 与主链路。JAR 为 `backend/target/lost-found-1.0.0.jar`（34,286,770 字节），SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`。本轮未新增依赖，OSV 仍为同日 130 个第三方包 0 命中。`demo-media` 与 `DemoMediaInitializer` 仅用于 dev；prod 虽随包携带资源文件，但不会生成资产或写入 `items.images`，部署时无需复制演示图片到生产媒体卷。未部署、未调用真实微信／智谱；真实生产 HTTPS、域名与双账号真机门槛不变。以下 2026-10-16 及更早数字保留为历史。
 

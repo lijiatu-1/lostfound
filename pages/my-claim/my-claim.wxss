@@ -1,28 +1,29 @@
-.container { box-sizing: border-box; display: flex; flex-direction: column; height: 100vh; background: #f4f7f5; }
-.page-header { flex-shrink: 0; padding: 37rpx 30rpx 30rpx; background: #fff; }
-.page-eyebrow { display: block; color: #277864; font-size: 20rpx; font-weight: 700; letter-spacing: 3rpx; }
-.page-title { display: block; margin-top: 10rpx; color: #1a3c31; font-size: 38rpx; font-weight: 700; }
-.page-subtitle { display: block; margin-top: 9rpx; color: #607767; font-size: 25rpx; }
+.container { box-sizing: border-box; display: flex; flex-direction: column; height: 100vh; background: transparent; }
+.page-header { flex-shrink: 0; padding: 37rpx 30rpx 30rpx; }
+.page-eyebrow { display: block; color: #5B5BD6; font-size: 20rpx; font-weight: 700; letter-spacing: 3rpx; }
+.page-title { display: block; margin-top: 10rpx; color: #1F2340; font-size: 40rpx; font-weight: 700; }
+.page-subtitle { display: block; margin-top: 9rpx; color: #7B7F9E; font-size: 25rpx; }
 .claim-list { box-sizing: border-box; flex: 1; min-height: 0; padding: 24rpx; }
-.claim-card { overflow: hidden; margin-bottom: 17rpx; border-radius: 23rpx; background: #fff; box-shadow: 0 5rpx 20rpx rgba(25,65,53,.055); }
+.claim-card { overflow: hidden; margin-bottom: 17rpx; border-radius: 30rpx; background: #fff; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .055); }
 .card-content { padding: 27rpx; }
 .card-header { display: flex; align-items: center; justify-content: space-between; }
-.tag { padding: 6rpx 13rpx; border-radius: 9rpx; font-size: 24rpx; }
-.tag-help { background: #e5f3eb; color: #25715a; }
-.tag-claim { background: #fff0e8; color: #ac5d3e; }
-.status-tag { color: #61796a; font-size: 24rpx; }
-.status-pending { color: #ac694a; }
-.status-accepted { color: #267660; }
-.status-rejected { color: #ad664f; }
-.card-title { display: block; margin-top: 20rpx; color: #2b4538; font-size: 27rpx; line-height: 1.6; white-space: pre-wrap; }
-.removed-note { display: block; margin-top: 8rpx; color: #a36549; font-size: 24rpx; }
-.card-summary { display: -webkit-box; overflow: hidden; margin-top: 11rpx; color: #62796b; font-size: 24rpx; line-height: 1.5; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.card-info { display: block; margin-top: 12rpx; color: #607767; font-size: 24rpx; }
-.chat-link { width: 100%; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 14rpx; background: #e8f4eb; color: #1f7259; font-size: 26rpx; line-height: 88rpx; }
-.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320rpx; padding: 28rpx; border-radius: 23rpx; background: #fff; color: #819486; text-align: center; }
-.empty-icon { margin-bottom: 10rpx; color: #6ea083; font-size: 57rpx; }
+.tag { padding: 6rpx 13rpx; border-radius: 12rpx; font-size: 24rpx; }
+.tag-help { background: #E8F8F0; color: #2D8F63; }
+.tag-claim { background: #FFF1E8; color: #C26A2E; }
+.status-tag { color: #7B7F9E; font-size: 24rpx; }
+.status-pending { color: #C26A2E; }
+.status-accepted { color: #2D8F63; }
+.status-rejected { color: #C05F4A; }
+.card-title { display: block; margin-top: 20rpx; color: #1F2340; font-size: 28rpx; line-height: 1.6; white-space: pre-wrap; }
+.removed-note { display: block; margin-top: 8rpx; color: #C05F4A; font-size: 24rpx; }
+.card-summary { display: -webkit-box; overflow: hidden; margin-top: 11rpx; color: #7B7F9E; font-size: 24rpx; line-height: 1.5; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.card-info { display: block; margin-top: 12rpx; color: #A5A8C0; font-size: 24rpx; }
+.chat-link { width: 100%; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 24rpx; background: #EEEEFF; color: #5B5BD6; font-size: 26rpx; line-height: 88rpx; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320rpx; padding: 28rpx; border-radius: 30rpx; background: #fff; color: #7B7F9E; text-align: center; box-shadow: 0 12rpx 30rpx rgba(31, 35, 64, .05); }
+.empty-icon { margin-bottom: 10rpx; color: #5B5BD6; font-size: 57rpx; }
 .empty-text { font-size: 25rpx; }
-.empty-desc { max-width: 530rpx; margin-top: 12rpx; color: #6b8072; font-size: 24rpx; line-height: 1.5; }
-.empty-action { min-width: 220rpx; height: 88rpx; margin-top: 25rpx; padding: 0 28rpx; border: 0; border-radius: 15rpx; background: #1c7460; color: #fff; font-size: 26rpx; line-height: 88rpx; }
-.retry-action { min-width: 160rpx; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 15rpx; background: #1c7460; color: #fff; font-size: 26rpx; line-height: 88rpx; }
-.conversation-error { margin-bottom: 15rpx; padding: 17rpx; border-radius: 13rpx; background: #fff1e7; color: #9a563a; font-size: 24rpx; text-align: center; }
+.empty-desc { max-width: 530rpx; margin-top: 12rpx; color: #A5A8C0; font-size: 24rpx; line-height: 1.5; }
+.empty-action { min-width: 220rpx; height: 88rpx; margin-top: 25rpx; padding: 0 28rpx; border: 0; border-radius: 28rpx; background: #5B5BD6; color: #fff; font-size: 26rpx; line-height: 88rpx; }
+.retry-action { min-width: 160rpx; height: 88rpx; margin-top: 20rpx; border: 0; border-radius: 28rpx; background: #5B5BD6; color: #fff; font-size: 26rpx; line-height: 88rpx; }
+.conversation-error { margin-bottom: 15rpx; padding: 17rpx; border-radius: 18rpx; background: #FFF3EE; color: #B05B43; font-size: 24rpx; text-align: center; }
+.empty-action::after, .retry-action::after, .chat-link::after { border: 0; }

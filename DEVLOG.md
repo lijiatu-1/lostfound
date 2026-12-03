@@ -1,5 +1,13 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-03：小程序视觉改版（浅紫渐变 / 白色卡片 / 胶囊控件）
+
+- 设计语言：全局背景 `#F2F3FF → #FAF9FF`；主色 `#5B5BD6`（辅紫 `#6C63FF`），正文 `#1F2340`，次要 `#7B7F9E`；白色卡片 30rpx 圆角、`rgba(31,35,64,.06)` 柔和阴影；辅助色蓝 `#7C9CFF`、橙 `#FFB26B`、绿 `#4CC38A`。大数字 56–64rpx、标题 34–40rpx、正文 26–28rpx、辅助 24rpx；分段控件为浅灰紫轨道 + 白色选中药丸，按钮为紫色胶囊或浅紫胶囊。
+- 页面范围：`app.wxss` 定义背景与通用卡片／按钮／标签；`app.json` 的窗口与 tabBar 改为浅紫背景、紫色选中态；发现页保持标题、搜索、寻物／招领切换、分类筛选、卡片、加载更多、空态与下拉刷新结构不变，仅换肤；详情、发布、我的、消息中心、私信列表、聊天、我的发布、我的申请、收到的申请、认证、认证审核均重做配色、卡片、间距与控件外观，字段、入口、事件、状态与文案含义未变。
+- 细节：发现页搜索框保留原放大镜 CSS 几何与 88rpx 输入高度；审核页和发布页等触控按钮维持 ≥88rpx；我的发布缩略图仍为 172rpx 绝对定位；聊天气泡保持 `max-width: 100%` 与 `word-break: break-all`。移除认证页提示标题中的 emoji，改为纯 CSS 圆形 “i” 标识；页面图标继续使用文字字符或 CSS 绘制。6 个 tabBar PNG 由原图纯色重绘为 `#7B7F9E`（未选中）与 `#5B5BD6`（选中），仍为 81×81 RGBA 且内容非空。
+- 检查：`node --test tests/*.test.mjs` **188 项通过**，0 失败；页面契约、可读性、tab 图标、包边界、页面加载等门槛均通过。未改后端、API、AI 逻辑、`.env.local`、runtime-config 或 private config，未新增依赖、迁移或外部图标库。
+- 未验证：本轮未做微信开发者工具实际渲染截图，也未做真机与窄屏视觉确认；颜色对比、渐变、`nth-child` 图标底色和长文本换行仍需在开发者工具／真机复看。未提交／推送、未部署。
+
 ## 2026-12-03：识图提供方从智谱 GLM 切换为 Qwen3.7-Flash（阿里云百炼）
 
 - 官方文档核实（2026-12-03）：[OpenAI Chat 兼容](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)确认 `POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`（国际站 `dashscope-intl.aliyuncs.com`）、`Authorization: Bearer $DASHSCOPE_API_KEY`，响应文本为 `choices[0].message.content` 字符串；文档同时建议新项目使用业务空间专属域名，但旧域名仍可用，本应用按安全口径只放行两个 DashScope 域名。[图像与视频理解](https://help.aliyun.com/zh/model-studio/vision)确认 OpenAI 兼容 `messages[].content` 的 `{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,..."}}` Data URL；[qwen3.7-flash](https://help.aliyun.com/zh/model-studio/qwen3-7-flash)确认别名 `qwen3.7-flash` 与快照 `qwen3.7-flash-2026-07-15`、图像输入/文本输出；[错误码](https://help.aliyun.com/zh/model-studio/error-code)确认 400 `DataInspectionFailed`／`data_inspection_failed`、401 `invalid_api_key`、403 `access_denied`／欠费、404 `ModelNotFound`、429 `Throttling.RateQuota`／`limit_requests` 与 `Throttling.AllocationQuota`／`insufficient_quota`、5xx `InternalError`／`ServiceUnavailable`。
