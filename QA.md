@@ -1,5 +1,11 @@
 # 小程序人工验收清单
 
+2026-12-03 视觉改版独立验收（HEAD=`935cc63`）：**静态/结构通过，真实视觉渲染待微信开发者工具/真机确认**。全量前端 `node --test tests/*.test.mjs` **188 项通过**（0 失败/跳过）；硬门槛单独运行：`page-contract` **15**、`ui-legibility` **7**、`tab-icons` **1**、`package-boundary` **3**、`page-loading` **108**，均 0 失败/跳过。`git diff --name-only ffd5291..935cc63` 共 27 个文件：仅 12 个页面 WXSS、`app.wxss`/`app.json`、6 张 tab 图标、`pages/auth/auth.wxml`（仅纯文本）及 6 个文档；无后端/JS 逻辑、`.env`、runtime-config、私有配置变动，`pages/index/index.wxml` 与 `pages/index/index.js` 未变。
+
+关键结构与事件仍存在：发现页搜索/提交/清空、全部/寻物/招领分段、分类滚动、物品卡片、下拉刷新与加载更多；详情申请、批准、固定操作栏、申请弹层；申请页拒绝/批准；管理员审核通过/拒绝；聊天输入/发送；我的发布筛选/编辑/延期/删除。6 张 tab 图标均为 **81×81 RGBA**，alpha 0–255、非透明像素 1799–3516、可见 bbox 正常，常态色 #7B7F9E／选中色 #5B5BD6 与 `app.json` 的 3 个 tab 颜色一致；`package-boundary` 3 项通过（图标/runtime-config 在包内，后端/上传/测试排除）。WXSS 未发现页面内组件标签选择器；`app.wxss` 的 `page` 根选择器为既有写法。`ui-legibility` 7 项通过主要覆盖字号/触控尺寸/搜索图标/气泡换行，但**未断言颜色对比**；独立计算正文/白 15.30:1、白/主按钮 5.37:1 达标，次要/白 3.91:1、时间/白 2.34:1、标签 3.52–3.66:1 低于 WCAG AA 4.5:1，属待真机确认的可读性风险，不作为本轮功能失败。
+
+8091 未重启、未改动：`/api/items` 仍 7 条 active、images 10–16，匿名 `/api/conversations` 401。视觉实际渲染、tab 图标在设备 DPR 下的观感、首页/详情/聊天/认证/审核/窄屏与安全区仍需用户在微信开发者工具和真机确认；本轮未改代码/配置，未 commit/push、未部署、未调用真实微信/智谱。证据见 `docs/test-evidence/20261203-ui-*` 与 `docs/test-report.md` 第十一节。
+
 2026-12-03 识图提供方切换独立验收（测试验收，HEAD=`aaa2a69`）：前端 `node --test tests/*.test.mjs` **188 项通过**；后端 `mvn --offline --batch-mode verify` **BUILD SUCCESS**，Surefire 238 + Failsafe 6 = **244 项**，0 失败／错误／跳过。JAR `backend/target/lost-found-1.0.0.jar` 为 **34,289,538 字节**，SHA-256 **`662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`**，与 README/backend README/DEPLOYMENT/RELEASE_READINESS 当前哈希一致；文档已有“JAR 含时间戳、同源码重建可能不同、部署前以实际产物为准”的说明。已停止旧 8091 并按 `.env.local` 逐行读取环境后重启（未打印 Key/密码/JWT；`DASHSCOPE_API_KEY` 存在、`AI_ENABLED=true`）；8091 `/api/items` 返回 7 条 active、images 10–16，匿名 `/api/conversations` 401，详情 `/api/items/1` 200。
 
 真实百炼识别（仅一次，assetId=10，admin 的 AirPods 演示图）：**HTTP 200，6,755 ms，success=true**；title 有效（白色无线耳机充电盒）、description 有效（42 字符）、category 有效（电子产品，属于允许集合）；无错误 code/message。调用前 `ai_usage` 当日 request_count=2，调用后=3，说明仅新增一次；未重试。脚本打印成功结果后触发 Node/libuv 退出断言（exit 127），但 HTTP 响应已完整返回，未再次调用。前端授权文案为“通义千问（阿里云百炼）”；reasonCode 白名单/429 本地限额分支未变，188 项前端回归通过。

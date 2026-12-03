@@ -263,3 +263,63 @@
 - [20261203-backend-verify.log](test-evidence/20261203-backend-verify.log) / [20261203-frontend-tests.log](test-evidence/20261203-frontend-tests.log)
 - [20261203-jar.sha256.log](test-evidence/20261203-jar.sha256.log) / [20261203-restart-8091.log](test-evidence/20261203-restart-8091.log) / [20261203-env-presence.log](test-evidence/20261203-env-presence.log)
 - [20261203-ai-once.log](test-evidence/20261203-ai-once.log) / [20261203-ai-usage.log](test-evidence/20261203-ai-usage.log) / [20261203-8091-check.log](test-evidence/20261203-8091-check.log)
+
+
+---
+
+## 十一、2026-12-03 小程序视觉改版独立验收（HEAD `935cc63`）
+
+**结论：静态/结构验收通过；真实视觉渲染未在命令行验证，需微信开发者工具/真机确认。** 本轮仅前端视觉/图标/文档变化；8091 后端与 Qwen 配置未重启、未改动。未改代码/配置，未 commit/push、未部署、未调用真实微信/智谱。
+
+### 1. 全量前端与硬门槛
+
+| 检查 | 实际结果 | 状态 |
+| --- | --- | --- |
+| `node --test tests/*.test.mjs` | **188 通过**，0 失败/跳过；[日志](test-evidence/20261203-ui-full-tests.log) | **通过** |
+| `page-contract` | **15 通过**，0 失败/跳过；[硬门槛日志](test-evidence/20261203-ui-hard-gates.log) | **通过** |
+| `ui-legibility` | **7 通过**，0 失败/跳过 | **通过（不含颜色对比断言）** |
+| `tab-icons` | **1 通过**，0 失败/跳过 | **通过** |
+| `package-boundary` | **3 通过**，0 失败/跳过 | **通过** |
+| `page-loading` | **108 通过**，0 失败/跳过 | **通过** |
+
+### 2. 变更范围
+
+`git diff --name-only ffd5291..935cc63` 共 **27 个文件**：[范围记录](test-evidence/20261203-ui-scope.log)
+
+- 12 个页面 WXSS：index、publish、mine、detail、auth、messages、my-publish、my-claim、applications、conversations、chat、admin-cert。
+- `app.wxss`、`app.json`；6 张 `images/*.png` tab 图标；`pages/auth/auth.wxml`（仅“💡 认证说明”改为“认证说明”纯文本）；6 个 Markdown 文档（DEPLOYMENT/DEVLOG/QA/README/RELEASE_READINESS/backend README）。
+- **无后端代码、无页面 JS 逻辑、无 `.env`/runtime-config/私有配置变动**；`pages/index/index.wxml` 与 `pages/index/index.js` 未变；其他页面 WXML 仅 auth 文本变化。[结构记录](test-evidence/20261203-ui-structure.log)
+
+### 3. 结构与关键元素
+
+按 WXML/JS 抽查，关键功能元素与事件仍在：[元素记录](test-evidence/20261203-ui-elements.log)
+
+- 发现页：搜索输入/提交/清空、全部/寻物/招领分段、分类滚动、物品卡片、下拉刷新/加载更多。
+- 详情页：申请/线索入口、固定操作栏、申请弹层、评论输入、批准/结案/延期入口。
+- 申请页：拒绝/批准并私信；管理员审核：通过/拒绝；聊天：输入/发送/加载更早；我的发布：筛选/编辑/延期/删除。
+- `page-contract` 15 项（含事件处理器存在、WXML 标签平衡、页面文件齐全、页面级组件标签选择器禁用）全部通过。
+
+### 4. 图标、tab 配置与包边界
+
+- 6 张图标均为 **81×81 RGBA**，alpha 0–255；非透明像素 1799–3516，bbox 均落在可见区域；常态色 #7B7F9E、选中色 #5B5BD6。[图标记录](test-evidence/20261203-ui-icons.log)
+- `app.json` 3 个 tab（发现/发布/我的）、页面路径、普通/选中图标路径正确；tabBar 常态/选中/背景色分别为 #7B7F9E/#5B5BD6/#FFFFFF。
+- `package-boundary` 3 项通过：图标与 `runtime-config.local.js` 在包内；后端、上传、测试、私有配置被排除。
+
+### 5. WXSS 与可读性
+
+- `page-contract` 的页面样式检查通过；独立扫描页面 WXSS **未发现组件标签选择器**（`view/text/button/image/input/textarea` 等）；`app.wxss` 的 `page` 根选择器为既有写法，并非本轮新增。[扫描记录](test-evidence/20261203-ui-css-scan.log)
+- `ui-legibility` 7 项主要断言关键文字字号 ≥24rpx、按钮/操作触控高度 ≥80–88rpx、搜索图标居中、聊天气泡换行、发布输入内边距、缩略图/照片提示等；**没有颜色对比断言**。
+- 独立对比度（WCAG 参考）：正文/白 **15.30:1**、白/主按钮 **5.37:1** 达标；次要/白 **3.91:1**、时间/白 **2.34:1**、lost/found 标签 **3.52–3.66:1** 低于 AA 4.5:1（小字号）。这是待真机确认的可读性风险，不把该计算当作渲染结果或功能失败；若产品要求 WCAG AA，应加深这些颜色。[对比记录](test-evidence/20261203-ui-contrast.log)
+
+### 6. 运行态与未验证视觉项
+
+- 8091 未重启、未改动：`/api/items` 仍 **7 条 active、images 10–16**，匿名 `/api/conversations` **401**；[记录](test-evidence/20261203-ui-8091.log)。Qwen 未调用。
+- **待用户在微信开发者工具/真机确认**：首页渐变/hero/搜索/分段/分类/卡片/空状态的实际观感；详情固定操作栏与申请弹层在安全区/窄屏/键盘下的布局；私信输入与滚动；认证页文本变化；管理员审核/申请操作按钮可点性；tab 图标在实际 DPR/选中态的清晰度与颜色；次要文字/时间/标签对比度是否满足产品可读性要求。
+- 命令行的 `ui-legibility` 通过只证明尺寸/结构断言，不证明真实渲染、字体回退、设备 DPR、系统字体缩放或颜色观感。
+
+### 7. 本轮证据
+
+- [20261203-ui-full-tests.log](test-evidence/20261203-ui-full-tests.log) / [20261203-ui-hard-gates.log](test-evidence/20261203-ui-hard-gates.log)
+- [20261203-ui-scope.log](test-evidence/20261203-ui-scope.log) / [20261203-ui-structure.log](test-evidence/20261203-ui-structure.log) / [20261203-ui-elements.log](test-evidence/20261203-ui-elements.log)
+- [20261203-ui-icons.log](test-evidence/20261203-ui-icons.log) / [20261203-ui-css-scan.log](test-evidence/20261203-ui-css-scan.log) / [20261203-ui-contrast.log](test-evidence/20261203-ui-contrast.log)
+- [20261203-ui-8091.log](test-evidence/20261203-ui-8091.log)
