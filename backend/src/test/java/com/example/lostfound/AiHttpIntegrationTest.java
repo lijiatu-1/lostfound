@@ -127,6 +127,8 @@ class AiHttpIntegrationTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer " + PROVIDER_KEY))
                 .andExpect(jsonPath("$.model").value("qwen3.7-flash"))
+                .andExpect(jsonPath("$.enable_thinking").value(false))
+                .andExpect(jsonPath("$.max_tokens").value(1024))
                 .andExpect(jsonPath("$.messages[0].content[1].image_url.url")
                         .value("data:image/png;base64," + Base64.getEncoder().encodeToString(image)))
                 .andRespond(withSuccess(result(), MediaType.APPLICATION_JSON));

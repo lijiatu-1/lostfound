@@ -15,6 +15,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -50,6 +52,17 @@ class AiControllerTest {
         return MockRestServiceServer.createServer((RestTemplate) ReflectionTestUtils.getField(controller, "restTemplate"));
     }
 
+    private String resultResponse(Object content, String finishReason, String reasoning) throws Exception {
+        JsonMapper mapper = new JsonMapper();
+        Map<String, Object> message = new HashMap<>();
+        message.put("content", content);
+        if (reasoning != null) message.put("reasoning_content", reasoning);
+        Map<String, Object> choice = new HashMap<>();
+        choice.put("message", message);
+        choice.put("finish_reason", finishReason);
+        return mapper.writeValueAsString(Map.of("choices", List.of(choice)));
+    }
+
     @Test
     void enabledRecognitionSendsOnlyOwnedImageAndRedactsPhoneInResult() throws Exception {
         MockRestServiceServer server = prepareOwnedImage();
@@ -61,6 +74,8 @@ class AiControllerTest {
                 .andExpect(method(org.springframework.http.HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer test-key"))
                 .andExpect(jsonPath("$.model").value("qwen3.7-flash"))
+                .andExpect(jsonPath("$.enable_thinking").value(false))
+                .andExpect(jsonPath("$.max_tokens").value(1024))
                 .andExpect(jsonPath("$.messages[0].content[1].image_url.url")
                         .value("data:image/png;base64,cG5n"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
@@ -315,6 +330,44 @@ class AiControllerTest {
             server.verify();
         }
         verify(usage, times(4)).tryConsume(7L);
+    }
+
+    @Test
+    void resultParserAcceptsStringArrayAndFencesAndKeepsInvalidSeparateFromIncomplete(CapturedOutput output)
+            throws Exception {
+        String json = "{\"title\":\"蓝色水杯\",\"description\":\"蓝色水杯，带杯盖\",\"category\":\"生活用品\"}";
+        record Case(Object content, String finishReason, String reasoning,
+                    String expectedCode) { }
+        Case[] cases = {
+                new Case(json, "stop", null, null),
+                new Case(List.of(Map.of("type", "text", "text", json)), "stop", null, null),
+                new Case("```json\n" + json + "\n```", "stop", null, null),
+                new Case("", "stop", null, "AI_RESULT_INCOMPLETE"),
+                new Case("", "stop", "thinking only", "AI_RESULT_INCOMPLETE"),
+                new Case("{\"title\":\"蓝色水杯\"", "length", "thinking only", "AI_RESULT_INCOMPLETE"),
+                new Case("{\"title\":\"蓝色水杯\"", "stop", null, "AI_RESULT_INVALID")
+        };
+        for (Case test : cases) {
+            MockRestServiceServer server = prepareOwnedImage();
+            when(usage.tryConsume(7L)).thenReturn(true);
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
+                    .andRespond(withSuccess(resultResponse(test.content(), test.finishReason(), test.reasoning()),
+                            MediaType.APPLICATION_JSON));
+            var response = controller.recognize(7L, Map.of("assetId", 9));
+            if (test.expectedCode() == null) {
+                assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(((Map<?, ?>) response.getBody()).get("title")).isEqualTo("蓝色水杯");
+            } else {
+                assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                assertThat(((Map<?, ?>) response.getBody()).get("code")).isEqualTo(test.expectedCode());
+                assertThat(response.getBody().toString()).doesNotContain("蓝色水杯", "thinking only", "test-key");
+            }
+            server.verify();
+        }
+        verify(usage, times(cases.length)).tryConsume(7L);
+        assertThat(output.getAll()).contains("AI result parse failed: code=AI_RESULT_INCOMPLETE",
+                        "contentKind=string", "finishReason=length")
+                .doesNotContain("蓝色水杯", "thinking only", "test-key");
     }
 
     @Test

@@ -68,7 +68,9 @@ JPEG 只重建必要的 JFIF／Adobe 颜色解释与单一 EXIF 方向标签，�
 
 发信与已读回执独立：发送自己的消息不会推进任一方的已读位置，也不会把尚未显示的对方消息误标为已读。获取消息列表本身不推进已读位置；页面显示完成后调用 `/read`，服务端只把游标推进到该会话中不超过回执 ID 的最后一条对方消息，客户端自己的最新消息或过大的 ID 不能直接把游标推到更远；没有可推进的对方消息时成功 no-op，游标只向前移动。会话列表及个人中心统计均排除本人发出的消息。
 
-`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置 Key 或未启用返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，上游失败返回 502；不接受 `imageUrl`。识图提供方为通义千问 Qwen3.7-Flash（阿里云百炼），请求只包含固定提示词和本人受控物品图的 `data:<mime>;base64,...`，发送到 `QWEN_BASE_URL` 去尾斜杠后的 `/chat/completions`；`QWEN_BASE_URL` 只允许 `https://dashscope.aliyuncs.com/compatible-mode/v1` 或 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`（可带 443 端口和尾斜杠）。DashScope 官方视觉文档确认 OpenAI 兼容内容数组的 `image_url.url` 支持 `data:image/jpeg;base64,...` Data URL。
+`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置 Key 或未启用返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，上游失败返回 502；不接受 `imageUrl`。识图提供方为通义千问 Qwen3.7-Flash（阿里云百炼），请求只包含固定提示词和本人受控物品图的 `data:<mime>;base64,...`，并显式发送 `enable_thinking:false` 与 `max_tokens:1024`，发送到 `QWEN_BASE_URL` 去尾斜杠后的 `/chat/completions`；`QWEN_BASE_URL` 只允许 `https://dashscope.aliyuncs.com/compatible-mode/v1` 或 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`（可带 443 端口和尾斜杠）。DashScope 官方视觉文档确认 OpenAI 兼容内容数组的 `image_url.url` 支持 `data:image/jpeg;base64,...` Data URL。
+
+响应解析兼容 `message.content` 为字符串或文本 part 数组，可剥离 markdown 代码块，并截取首个 `{` 到最后一个 `}`；`title`／`description` 必须非空，`category` 不在白名单时归为“其他物品”。上游 `finish_reason=length`、空内容或只有 `reasoning_content` 时返回 `AI_RESULT_INCOMPLETE`；只有确实无法解析出 JSON 对象时才返回 `AI_RESULT_INVALID`。解析失败只记录 `contentKind`、`contentLength`、`finishReason`、`reasoningLength`、`hasBrace` 等安全结构信息，不记录原文、照片或 Key。
 
 DashScope 失败统一保持 HTTP 502，响应为 `{success:false,code,message}`，`code` 只来自后端固定分类，不包含上游响应或异常内容：
 
@@ -86,6 +88,7 @@ DashScope 失败统一保持 HTTP 502，响应为 `{success:false,code,message}`
 | `AI_PROVIDER_REJECTED` | 400 非内容审核、401、403 或 404：请管理员检查 API Key、模型权限或请求参数 |
 | `AI_RECOGNITION_FAILED` | 400 `data_inspection`：图片未通过内容审核；或其他识图发送异常 |
 | `AI_RESULT_INVALID` | 已收到响应，但无法解析为有效识图结果 |
+| `AI_RESULT_INCOMPLETE` | `finish_reason=length`、内容为空或只有推理内容，未形成可解析结果 |
 
 DashScope 的 401／403／404 不变成用户 JWT 过期，DashScope 的 429 不变成当前用户每日额度用完；只有本项目额度检查返回 HTTP 429。上述错误不输出 Key、照片、上游响应体／头或异常文本，也不自动重新发送。
 

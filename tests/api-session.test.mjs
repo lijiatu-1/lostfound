@@ -29,6 +29,7 @@ test('AI rejects empty, partial and malformed successful responses before fillin
 
 test('AI upstream failures retain the user session and do not masquerade as local daily quota', async () => {
   for (const [providerCode, message] of [
+    ['AI_RESULT_INCOMPLETE', '识图结果不完整，请手动重试或手动填写'],
     ['AI_PROVIDER_BUSY', '识图服务暂时不可用或繁忙，请稍后手动重试或手动填写'],
     ['AI_PROVIDER_REJECTED', '识图服务拒绝了请求，请管理员检查 API Key、模型权限或参数，或手动填写'],
     ['AI_PROVIDER_TIMEOUT', '识图请求超时，请稍后手动重试或手动填写'],
@@ -54,6 +55,7 @@ test('AI upstream failures retain the user session and do not masquerade as loca
 test('AI reason codes are allowlisted by endpoint and HTTP status without copying arbitrary codes', async () => {
   for (const [statusCode, code, expected] of [
     [429, 'AI_DAILY_LIMIT_REACHED', 'AI_DAILY_LIMIT_REACHED'],
+    [502, 'AI_RESULT_INCOMPLETE', 'AI_RESULT_INCOMPLETE'],
     [502, 'AI_PROVIDER_QUOTA_EXCEEDED', 'AI_PROVIDER_QUOTA_EXCEEDED'],
     [502, 'private-provider-token', undefined],
     [429, 'AI_PROVIDER_QUOTA_EXCEEDED', undefined],

@@ -1,5 +1,15 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-03：修复 Qwen 返回 200 但识图结果格式异常（AI_RESULT_INVALID）
+
+- 官方文档核实（2026-12-03）：[深度思考](https://help.aliyun.com/zh/model-studio/deep-thinking)确认 Qwen3.7-Flash 是混合思考模型且**默认开启思考**；OpenAI 兼容 HTTP 请求的 `enable_thinking` 为顶层参数，`true` 开启、`false` 关闭；思考内容通过 `reasoning_content` 返回，正式回答通过 `content` 返回。[DashScope API 参考](https://help.aliyun.com/zh/model-studio/qwen-api-via-dashscope)确认 `enable_thinking` 为顶层可选参数、`finish_reason` 与响应字段结构。
+- 诊断：未调用 user1（今日 5/5 未重置）；仅使用 `mock_openid_user2` 和其演示资产 `assetId=16`。修复前 8091 真实调用返回 **HTTP 200、10.078 秒**，title/description 分别 5/39 字符，分类“生活用品”，没有复现 `AI_RESULT_INVALID`。因此没有触发“仍失败再直连 DashScope”的分支，也未额外重试；这次成功只能证明该次 `message.content` 是可被旧解析器读取的字符串，不能反推用户遇到的失败一定是数组或空内容。默认思考开启仍是高风险因素，旧解析器也不兼容数组/围栏/empty/length。
+- 请求修复：`AiController` 增加 `enable_thinking:false`、`max_tokens:1024`，提示词强化为“只返回一个 JSON 对象，不要 markdown 代码块、不要解释、不要思考过程，字段仅 title/description/category”。
+- 解析修复：兼容 `message.content` 字符串或文本 part 数组；剥离 ```json 围栏；截取首个 `{` 到最后一个 `}`；校验 title/description 非空，category 白名单外归为“其他物品”。`finish_reason=length`、空内容或只有 `reasoning_content` 返回安全错误 `AI_RESULT_INCOMPLETE`；只有无法解析成 JSON 对象时才返回 `AI_RESULT_INVALID`；失败只记录 `contentKind/contentLength/finishReason/reasoningLength/hasBrace`，不记原文、照片、Key。`utils/api.js` 同步接受新 reasonCode。
+- 测试：`AiControllerTest` 16 项通过，覆盖字符串 JSON、数组 content、markdown 围栏、空内容、只有 reasoning、`finish_reason=length`、非法 JSON 和有效 JSON，并断言请求含 `enable_thinking=false` / `max_tokens=1024` 且不泄露内容或 Key。全量后端 `mvn --offline --batch-mode verify` **BUILD SUCCESS**，Surefire **239** + Failsafe **6** = **245** 项，0 失败/错误/跳过；前端 `node --test tests/*.test.mjs` **190 项通过**。重建 JAR **34,293,671 字节**，SHA-256 **`ef5e7cee3f90836a0957b8e16bdfff24aba97fab951680a39ab8f974f0507e77`**。
+- 修复后真实验证：重启 8091 为上述 JAR 后，user2 + assetId=16 一次调用 **HTTP 200、3.156 秒**，title/description 分别 7/42 字符，分类“生活用品”，无错误 code；未自动重试。8091 `/api/items` 返回 total=7、首图 assetId=10。用户原失败（user1/其他图）未复现，下一次失败将由安全结构日志定位。
+- 未改 `.env.local`、user1 的 `ai_usage` 或用户照片；未提交/推送/部署。未验证：用户原始失败的具体 `contentKind/finishReason`、真机回填与所有新形态；本次真实验证只证明 user2 演示图在新参数/解析下成功。
+
 ## 2026-12-03：视觉精修（B1 修复 / 字体栈 / 线性图标 / 对比度与触控）
 
 - B1 修复：评审确认 `images/publish-active.png` 是纯 `#5B5BD6` 实心圆角块，加号不可见。新增可重复运行的 `scripts/generate_ui_icons.py`（本机 Pillow 11.3.0，无网络/新依赖），按 24×24 网格、2 单位描边、圆角线帽、透明底绘制；6 张 tab 图标统一为 81×81 RGBA 线条图，常态 `#6B708F`、选中 `#5B5BD6`，发布图标为圆角方框 + 加号。重绘前 `publish-active` bbox 透明像素占比约 **11.4%**（实心块），重绘后约 **41.8%**；其余选中图标为 45.2%（home/compass）与 65.0%（mine/user）。`tests/tab-icons.test.mjs` 新增 bbox 内透明像素 >20% 断言：临时替换为实心块时实际失败（“发布 selected icon looks like a solid block”）；另以缺少加号的中空圆角方框验证中心加号断言失败（“发布 selected icon is missing its plus mark”），均恢复线条图后通过。`scripts/generate_tab_icons.py` 改为兼容入口，防止旧实心图再生。

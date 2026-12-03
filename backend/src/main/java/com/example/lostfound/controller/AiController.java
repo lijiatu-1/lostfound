@@ -43,9 +43,11 @@ public class AiController {
             java.util.regex.Pattern.compile("(?<![0-9])(?:[0-9][\\s-]?){5,}[0-9](?![0-9])");
     private static final Set<String> CATEGORIES = Set.of(
             "证件卡片", "电子产品", "服饰配件", "学习用品", "生活用品", "其他物品");
+    private static final int MAX_OUTPUT_TOKENS = 1024;
     private static final String PROMPT = "你是校园失物招领助手。只描述图片中可见的物品，不推断个人身份，"
             + "不要抄录姓名、学号、电话、证件号码或二维码内容。"
-            + "只返回 JSON，字段为 title（10字内名称）、description（50字内可见特征）、"
+            + "只返回一个 JSON 对象，不要 markdown 代码块、不要解释、不要思考过程，"
+            + "字段仅 title（10字内名称）、description（50字内可见特征）、"
             + "category（证件卡片/电子产品/服饰配件/学习用品/生活用品/其他物品之一）。";
 
     private final MediaAssetService assets;
@@ -131,7 +133,9 @@ public class AiController {
             Map<String, Object> picture = Map.of("type", "image_url", "image_url", Map.of("url", dataUrl));
             Map<String, Object> request = Map.of(
                     "model", model,
-                    "messages", List.of(Map.of("role", "user", "content", List.of(text, picture))));
+                    "messages", List.of(Map.of("role", "user", "content", List.of(text, picture))),
+                    "enable_thinking", false,
+                    "max_tokens", MAX_OUTPUT_TOKENS);
             response = restTemplate.postForEntity(
                     endpoint, new HttpEntity<>(request, headers), String.class);
         } catch (ResourceAccessException e) {
@@ -154,9 +158,23 @@ public class AiController {
 
         try {
             return ResponseEntity.ok(parseResult(response.getBody()));
+        } catch (ResultException e) {
+            logParseFailure(e);
+            return providerFailure(e.code, e.userMessage);
         } catch (Exception e) {
+            log.warn("AI result parse failed: code=unknown, contentKind=unknown, contentLength=0, "
+                    + "finishReason=unknown, reasoningLength=0, hasBrace=false");
             return providerFailure("AI_RESULT_INVALID", "识图结果格式异常，请手动重试或手动填写");
         }
+    }
+
+    private void logParseFailure(ResultException error) {
+        ResultDiagnostic diagnostic = error.diagnostic;
+        // Only bounded, non-content metadata is logged. Never log the response, image or Key.
+        log.warn("AI result parse failed: code={}, contentKind={}, contentLength={}, "
+                        + "finishReason={}, reasoningLength={}, hasBrace={}",
+                error.code, diagnostic.contentKind, diagnostic.contentLength,
+                diagnostic.finishReason, diagnostic.reasoningLength, diagnostic.hasBrace);
     }
 
     private String safeProviderCode(RestClientResponseException error) {
@@ -238,20 +256,112 @@ public class AiController {
         return false;
     }
 
-    private Map<String, Object> parseResult(String response) throws IOException {
-        JsonNode choices = mapper.readTree(response).path("choices");
-        if (!choices.isArray() || choices.isEmpty()) throw new IOException("没有识图结果");
-        String content = choices.get(0).path("message").path("content").asString("");
-        int start = content.indexOf('{');
-        int end = content.lastIndexOf('}');
-        if (start < 0 || end <= start) throw new IOException("识图结果格式错误");
-        JsonNode result = mapper.readTree(content.substring(start, end + 1));
+    private Map<String, Object> parseResult(String response) throws ResultException {
+        JsonNode root;
+        try {
+            root = mapper.readTree(response);
+        } catch (Exception e) {
+            throw invalidResult(new ResultDiagnostic("unknown", 0, "unknown", 0, false));
+        }
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
+            throw invalidResult(new ResultDiagnostic("missing", 0, "unknown", 0, false));
+        }
+        JsonNode choice = choices.get(0);
+        JsonNode message = choice.path("message");
+        JsonNode contentNode = message.path("content");
+        String content = contentText(contentNode);
+        String finishReason = safeFinishReason(choice.path("finish_reason").asString(""));
+        int reasoningLength = contentText(message.path("reasoning_content")).length();
+        ResultDiagnostic diagnostic = new ResultDiagnostic(
+                contentKind(contentNode), content.length(), finishReason, reasoningLength,
+                content.contains("{") && content.contains("}"));
+        if ("length".equals(finishReason)) {
+            throw new ResultException("AI_RESULT_INCOMPLETE",
+                    "识图结果不完整，请手动重试或手动填写", diagnostic);
+        }
+        if (content.isBlank()) {
+            throw new ResultException("AI_RESULT_INCOMPLETE",
+                    "识图结果不完整，请手动重试或手动填写", diagnostic);
+        }
+        String cleaned = stripMarkdownFence(content);
+        int start = cleaned.indexOf('{');
+        int end = cleaned.lastIndexOf('}');
+        if (start < 0 || end <= start) throw invalidResult(diagnostic);
+        JsonNode result;
+        try {
+            result = mapper.readTree(cleaned.substring(start, end + 1));
+        } catch (Exception e) {
+            throw invalidResult(diagnostic);
+        }
         String title = clipped(result.path("title").asString(""), 10);
         String description = clipped(result.path("description").asString(""), 50);
         String category = result.path("category").asString("");
-        if (title.isBlank() || description.isBlank()) throw new IOException("识图结果为空");
+        if (title.isBlank() || description.isBlank()) throw invalidResult(diagnostic);
         return Map.of("success", true, "title", title, "description", description,
                 "category", CATEGORIES.contains(category) ? category : "其他物品");
+    }
+
+    private String contentText(JsonNode content) {
+        if (content.isString()) return content.asString("");
+        if (content.isObject()) return content.path("text").asString("");
+        if (content.isArray()) {
+            StringBuilder text = new StringBuilder();
+            for (JsonNode part : content) {
+                if (part.isString()) text.append(part.asString(""));
+                else if (part.isObject()) text.append(part.path("text").asString(""));
+            }
+            return text.toString();
+        }
+        return "";
+    }
+
+    private String contentKind(JsonNode content) {
+        if (content.isString()) return "string";
+        if (content.isArray()) return "array";
+        if (content.isNull()) return "null";
+        if (content.isMissingNode()) return "missing";
+        return "other";
+    }
+
+    private String safeFinishReason(String value) {
+        if (value == null || value.isBlank()) return "unknown";
+        String normalized = value.strip().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "stop", "length", "content_filter", "tool_calls", "function_call" -> normalized;
+            default -> "other";
+        };
+    }
+
+    private String stripMarkdownFence(String value) {
+        String text = value.strip();
+        if (!text.startsWith("```")) return text;
+        int firstLine = text.indexOf('\n');
+        text = firstLine >= 0 ? text.substring(firstLine + 1) : text.substring(3);
+        int closingFence = text.lastIndexOf("```");
+        if (closingFence >= 0) text = text.substring(0, closingFence);
+        return text.strip();
+    }
+
+    private ResultException invalidResult(ResultDiagnostic diagnostic) {
+        return new ResultException("AI_RESULT_INVALID",
+                "识图结果格式异常，请手动重试或手动填写", diagnostic);
+    }
+
+    private record ResultDiagnostic(String contentKind, int contentLength, String finishReason,
+                                    int reasoningLength, boolean hasBrace) { }
+
+    private static final class ResultException extends IOException {
+        private final String code;
+        private final String userMessage;
+        private final ResultDiagnostic diagnostic;
+
+        private ResultException(String code, String userMessage, ResultDiagnostic diagnostic) {
+            super(userMessage);
+            this.code = code;
+            this.userMessage = userMessage;
+            this.diagnostic = diagnostic;
+        }
     }
 
     private String clipped(String value, int maxLength) {
