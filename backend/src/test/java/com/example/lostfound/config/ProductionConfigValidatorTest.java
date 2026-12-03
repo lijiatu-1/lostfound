@@ -42,7 +42,38 @@ class ProductionConfigValidatorTest {
     void enabledAiRequiresKey() {
         ProductionConfigValidator validator = validConfiguration();
         ReflectionTestUtils.setField(validator, "aiEnabled", true);
-        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DASHSCOPE_API_KEY");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/",
+            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com:443/compatible-mode/v1"})
+    void acceptsOfficialDashScopeCompatibleBaseUrls(String baseUrl) {
+        ProductionConfigValidator validator = validConfiguration();
+        ReflectionTestUtils.setField(validator, "qwenBaseUrl", baseUrl);
+        assertThatCode(validator::validate).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "http://dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://evil.example/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com.evil.example/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com/api/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1?proxy=1",
+            "https://user:pass@dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com:8443/compatible-mode/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1#fragment",
+            "not-a-url"})
+    void rejectsUnsafeDashScopeBaseUrlsEvenWhenAiIsDisabled(String baseUrl) {
+        ProductionConfigValidator validator = validConfiguration();
+        ReflectionTestUtils.setField(validator, "qwenBaseUrl", baseUrl);
+        assertThatThrownBy(validator::validate).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("qwen.base-url");
     }
 
     @ParameterizedTest
@@ -84,7 +115,9 @@ class ProductionConfigValidatorTest {
         ReflectionTestUtils.setField(validator, "uploadDir",
                 Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().toString());
         ReflectionTestUtils.setField(validator, "aiEnabled", false);
-        ReflectionTestUtils.setField(validator, "zhipuApiKey", "");
+        ReflectionTestUtils.setField(validator, "qwenApiKey", "");
+        ReflectionTestUtils.setField(validator, "qwenBaseUrl",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1");
         return validator;
     }
 }

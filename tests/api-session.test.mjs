@@ -29,13 +29,13 @@ test('AI rejects empty, partial and malformed successful responses before fillin
 
 test('AI upstream failures retain the user session and do not masquerade as local daily quota', async () => {
   for (const [providerCode, message] of [
-    ['AI_PROVIDER_BUSY', '智谱识图服务暂时不可用或繁忙，请稍后手动重试或手动填写'],
-    ['AI_PROVIDER_REJECTED', '智谱拒绝了识图请求，请联系管理员检查模型或服务权限，或手动填写'],
-    ['AI_PROVIDER_TIMEOUT', '智谱识图请求超时，请稍后手动重试或手动填写'],
-    ['AI_PROVIDER_RATE_LIMITED', '智谱账号当前请求频率受限，请稍后手动重试或手动填写。'],
-    ['AI_PROVIDER_QUOTA_EXCEEDED', '智谱平台使用限额暂不可用，请管理员核查额度；可继续手动填写。'],
-    ['AI_PROVIDER_ACCOUNT_UNAVAILABLE', '智谱账号状态或模型权限暂不可用，请管理员核查平台设置；可继续手动填写。'],
-    ['AI_PROVIDER_RESTRICTED', '智谱当前限制了识图请求，请管理员核查平台状态；可继续手动填写。']
+    ['AI_PROVIDER_BUSY', '识图服务暂时不可用或繁忙，请稍后手动重试或手动填写'],
+    ['AI_PROVIDER_REJECTED', '识图服务拒绝了请求，请管理员检查 API Key、模型权限或参数，或手动填写'],
+    ['AI_PROVIDER_TIMEOUT', '识图请求超时，请稍后手动重试或手动填写'],
+    ['AI_PROVIDER_RATE_LIMITED', '识图服务当前请求频率受限，请稍后手动重试或手动填写。'],
+    ['AI_PROVIDER_QUOTA_EXCEEDED', '识图服务的平台额度或账户配额暂不可用，请管理员核查；可继续手动填写。'],
+    ['AI_PROVIDER_ACCOUNT_UNAVAILABLE', '识图服务的账号状态或模型权限暂不可用，请管理员核查平台设置；可继续手动填写。'],
+    ['AI_PROVIDER_RESTRICTED', '识图服务当前限制了请求，请管理员核查平台状态；可继续手动填写。']
   ]) {
     const { app, setToken } = setup()
     let loginCount = 0

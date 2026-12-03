@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import com.example.lostfound.util.QwenEndpoint;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -26,7 +27,8 @@ public class ProductionConfigValidator implements BeanFactoryPostProcessor, Envi
     private String wechatSecret;
     private String uploadDir;
     private boolean aiEnabled;
-    private String zhipuApiKey;
+    private String qwenApiKey;
+    private String qwenBaseUrl;
 
     @Override
     public void setEnvironment(Environment environment) {
@@ -55,7 +57,11 @@ public class ProductionConfigValidator implements BeanFactoryPostProcessor, Envi
             throw new IllegalStateException("生产 AI_ENABLED 必须为 true 或 false");
         }
         aiEnabled = flag != null && "true".equalsIgnoreCase(flag.strip());
-        zhipuApiKey = configured("zhipu.api-key", "ZHIPU_API_KEY", aiEnabled);
+        qwenApiKey = configured("qwen.api-key", "DASHSCOPE_API_KEY", aiEnabled);
+        qwenBaseUrl = configured("qwen.base-url", "QWEN_BASE_URL", false);
+        if (qwenBaseUrl == null || qwenBaseUrl.isBlank()) {
+            qwenBaseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+        }
         validate();
     }
 
@@ -99,8 +105,14 @@ public class ProductionConfigValidator implements BeanFactoryPostProcessor, Envi
                 || wechatSecret == null || wechatSecret.isBlank()) {
             throw new IllegalStateException("生产微信凭据不能为空");
         }
-        if (aiEnabled && (zhipuApiKey == null || zhipuApiKey.isBlank())) {
-            throw new IllegalStateException("启用 AI 识图时必须配置 ZHIPU_API_KEY");
+        try {
+            QwenEndpoint.normalizedBaseUrl(qwenBaseUrl);
+        } catch (IllegalArgumentException invalidQwenBaseUrl) {
+            throw new IllegalStateException(
+                    "生产 qwen.base-url 必须为 DashScope HTTPS 兼容接口地址");
+        }
+        if (aiEnabled && (qwenApiKey == null || qwenApiKey.isBlank())) {
+            throw new IllegalStateException("启用 AI 识图时必须配置 DASHSCOPE_API_KEY");
         }
     }
 

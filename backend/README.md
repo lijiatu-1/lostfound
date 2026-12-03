@@ -1,6 +1,8 @@
 # 后端
 
-2026-12-02 当前源码完整 `mvn --offline --batch-mode verify`：227 项通过（Surefire 221、Failsafe 6），前端 188 项通过；业务可靠性审计修复（重新开放关闭 accepted、已读游标夹取、read-all maxId、通知稳定排序、评论路径/404、category 遮盖、pending 关闭通知）均有回归。dev 演示数据刷新 5 项与演示图片 4 项（含自动启动顺序）Testcontainers 回归保持通过；另有隔离真实 HTTP 冒烟（未写入用户 `example_db`）。dev 启动为 7 条初始演示帖补受控公开图片，资源/生成说明见 `src/main/resources/demo-media/`，prod 无该组件。JAR 34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；JAR 含构建时间戳，同源码重建可能不同，部署前以实际产物为准。本期规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知。以下 2026-10-16 及更早条目保留为历史。
+2026-12-03 当前源码完整 `mvn --offline --batch-mode verify`：244 项通过（Surefire 238、Failsafe 6），前端 188 项通过；识图提供方已从智谱 GLM 切换为通义千问 Qwen3.7-Flash（阿里云百炼 OpenAI 兼容）。`AiControllerTest` 15 项、`AiHttpIntegrationTest` 9 项、生产配置测试覆盖 endpoint、Bearer Key、Data URL、模型、401/403/404、400 内容审核、429 频率/额度、5xx、超时、非法 base URL 和不泄露正文/Key。配置为 `DASHSCOPE_API_KEY`、`QWEN_MODEL`（默认 `qwen3.7-flash`）、`QWEN_BASE_URL`（默认 `https://dashscope.aliyuncs.com/compatible-mode/v1`，仅允许两个 DashScope 官方域名）；未配置 Key 时 503。当前未填 Key，未调用真实百炼 API；旧 `ZHIPU_*` 不再使用并应撤销。JAR 34,289,538 字节，SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`；JAR 含构建时间戳，同源码重建可能不同。以下 2026-12-02 及更早条目保留为历史。
+
+2026-12-02 当时源码完整 `mvn --offline --batch-mode verify`：227 项通过（Surefire 221、Failsafe 6），前端 188 项通过；业务可靠性审计修复（重新开放关闭 accepted、已读游标夹取、read-all maxId、通知稳定排序、评论路径/404、category 遮盖、pending 关闭通知）均有回归。dev 演示数据刷新 5 项与演示图片 4 项（含自动启动顺序）Testcontainers 回归保持通过；另有隔离真实 HTTP 冒烟（未写入用户 `example_db`）。dev 启动为 7 条初始演示帖补受控公开图片，资源/生成说明见 `src/main/resources/demo-media/`，prod 无该组件。JAR 34,286,770 字节，SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；JAR 含构建时间戳，同源码重建可能不同，部署前以实际产物为准。本期规则：同一用户同物品同类型仅一条申请，被拒/重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知。以下 2026-10-16 及更早条目保留为历史。
 
 2026-10-16 00:33 当时源码独立构建 `mvn --offline --batch-mode -f backend/pom.xml verify`：208 项通过（Surefire 202、Failsafe 6），前端 185 项通过；没有复用旧项目编译产物，但复用本机已下载依赖。智谱 429 的安全分类和白名单诊断、每日限额独立错误码新增回归通过，上游全部模拟，不证明真实识图成功。本机已将经测试的 JAR 放回 `backend/target/lost-found-1.0.0.jar` 并核对 SHA-256；IDEA 原 8091 正常重启载入同版控制器，旧图／新图和匿名权限检查通过，没有新调用智谱。生产必填配置提前检查与实际 JAR 拒启动仍通过。下面更早数字保留为历史，生产和真机门槛没有被自动放行。
 
@@ -16,7 +18,7 @@
 
 运行模式只能为单一 `dev` 或 `prod`，未指定时默认 `prod`。`prod,dev`、`dev,staging`、未知名称或将默认 profile 改成 `dev` 都会在数据库／业务对象初始化前拒绝启动，不能用叠加 profile 绕过生产校验。IDEA 的 Active profiles 与程序实参不要填写不同或多个模式。
 
-生产配置检查同样在普通 Bean、连接池与 Flyway 初始化之前执行：数据库 URL／用户名／密码以及其他必填项不能缺失、全为空白或保留未解析占位符；报错仅显示配置项名称。先校验运行模式，`prod,dev` 不会因为缺少数据库凭据而掩盖模式错误。校验不会裁剪合法密码；`AI_ENABLED` 只能是 `true`／`false`，启用时提前要求 `ZHIPU_API_KEY`。这些规则不替你生成或修改实际凭据。
+生产配置检查同样在普通 Bean、连接池与 Flyway 初始化之前执行：数据库 URL／用户名／密码以及其他必填项不能缺失、全为空白或保留未解析占位符；报错仅显示配置项名称。先校验运行模式，`prod,dev` 不会因为缺少数据库凭据而掩盖模式错误。校验不会裁剪合法密码；`AI_ENABLED` 只能是 `true`／`false`，启用时提前要求 `DASHSCOPE_API_KEY`，并校验 `QWEN_BASE_URL` 为 DashScope 官方 HTTPS 兼容地址。这些规则不替你生成或修改实际凭据。
 
 ```powershell
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
@@ -42,15 +44,15 @@ mvn verify
 
 集成测试使用 MySQL Testcontainers。完整测试需要 Node.js 22 或更高版本可通过 `node` 命令运行，并保留仓库根目录的 `pages`、`utils` 和 `tests`：HTTP 集成套件会启动 Node 执行真实小程序页面代码。Docker 不可用时部分旧容器测试本地会跳过，但新增的打包 JAR 测试会失败，因此完整 `mvn verify` 必须有可用 Docker；CI 也会检查各套测试确实执行且没有跳过。Flyway 在启动时执行 `V1` 至 `V4` 迁移并校验历史。`V4` 给在用学号添加唯一约束；若历史库已有重复学号，迁移会失败以等待人工核对，不会自动合并或删除身份数据。已有开发库可在备份后使用 `dev` profile 的 baseline 设置；生产旧库需先备份、核对结构和重复学号，再一次性设置 `FLYWAY_BASELINE_ON_MIGRATE=true` 迁移。
 
-`HttpWorkflowIntegrationTest.realMiniProgramPageHandlersCompleteWorkflowAgainstIsolatedHttpAndMySql` 把真实页面处理函数与 API 适配器接到隔离测试服务，覆盖寻物／招领发布、多图编辑与标签保存、申请及重复点击、批准并创建私信、关闭其他申请、双方发信与已读、发送中的新草稿、重新开放并创建新会话、结案后只读。测试仅替代微信平台调用，不伪造业务 HTTP 响应；只使用临时账号、图片和数据库，不读本机私有配置、不访问微信或智谱。此联动检查验证页面代码与后端契约，布局、键盘和真机交互仍按根目录 `QA.md` 验收。
+`HttpWorkflowIntegrationTest.realMiniProgramPageHandlersCompleteWorkflowAgainstIsolatedHttpAndMySql` 把真实页面处理函数与 API 适配器接到隔离测试服务，覆盖寻物／招领发布、多图编辑与标签保存、申请及重复点击、批准并创建私信、关闭其他申请、双方发信与已读、发送中的新草稿、重新开放并创建新会话、结案后只读。测试仅替代微信平台调用，不伪造业务 HTTP 响应；只使用临时账号、图片和数据库，不读本机私有配置、不访问真实微信或百炼。此联动检查验证页面代码与后端契约，布局、键盘和真机交互仍按根目录 `QA.md` 验收。
 
 `WorkflowIntegrationTest` 同样使用 `prod` 与隔离 MySQL，测试凭据仅用于该容器和测试进程；不再用跳过生产校验的 `test` profile。运行配置拒绝用例则通过实际 Spring Boot 启动验证混合／未知模式先于数据库配置报错。
 
-`ProductionStartupIntegrationTest` 另外以 `prod` profile 启动真实随机端口 HTTP 服务及全新 MySQL，检查生产配置校验器生效、四个迁移完成、无演示账号／帖子、无开发 CORS Bean，匿名受保护请求和 mock 登录被拒绝。测试不会调用真实微信或智谱服务；这些外部集成仍需使用实际部署配置按根目录 QA 清单验收。
+`ProductionStartupIntegrationTest` 另外以 `prod` profile 启动真实随机端口 HTTP 服务及全新 MySQL，检查生产配置校验器生效、四个迁移完成、无演示账号／帖子、无开发 CORS Bean，匿名受保护请求和 mock 登录被拒绝。测试不会调用真实微信或百炼服务；这些外部集成仍需使用实际部署配置按根目录 QA 清单验收。
 
-`HttpWorkflowIntegrationTest` 的 7 个场景使用真实 HTTP、multipart 上传、JWT 和隔离 MySQL 验证认证审核／拒绝后重提、图片私有权限、发布编辑、申请审批、未读与私信、结案／重新开放、并发批准，以及 Jackson 3 的时间格式和实际 SQL 分页（相同创建时间以 ID 稳定排序），并执行上文的小程序页面联动流程。测试账号仅在隔离库创建，图片为生成的测试 PNG；不修改本机开发库、不调用真实微信／智谱。CI 要求这三套集成测试及下述识图集成测试均实际执行且没有跳过；真实小程序交互与真机 HTTPS 仍需单独验收。
+`HttpWorkflowIntegrationTest` 的 7 个场景使用真实 HTTP、multipart 上传、JWT 和隔离 MySQL 验证认证审核／拒绝后重提、图片私有权限、发布编辑、申请审批、未读与私信、结案／重新开放、并发批准，以及 Jackson 3 的时间格式和实际 SQL 分页（相同创建时间以 ID 稳定排序），并执行上文的小程序页面联动流程。测试账号仅在隔离库创建，图片为生成的测试 PNG；不修改本机开发库、不调用真实微信／百炼。CI 要求这三套集成测试及下述识图集成测试均实际执行且没有跳过；真实小程序交互与真机 HTTPS 仍需单独验收。
 
-`AiHttpIntegrationTest` 在 `prod` 下启用识图，以真实 HTTP、JWT、生成图片上传和隔离 MySQL 验证 5 次每日限额、8 个并发请求最多 5 次发送尝试、图片归属／认证／用途及任意 URL 拒绝，以及第三方错误、超时异常和畸形结果的安全 502。只有上游传输被 `MockRestServiceServer` 截获并模拟，不调用智谱或使用本机 Key；不验证真实平台可用性或实际超时等待时长。Docker 不可用时这套测试失败，不跳过。
+`AiHttpIntegrationTest` 在 `prod` 下启用识图，以真实 HTTP、JWT、生成图片上传和隔离 MySQL 验证 5 次每日限额、8 个并发请求最多 5 次发送尝试、图片归属／认证／用途及任意 URL 拒绝，以及第三方错误、超时异常和畸形结果的安全 502。只有上游传输被 `MockRestServiceServer` 截获并模拟，不调用真实百炼或使用本机 Key；不验证真实平台可用性或实际超时等待时长。Docker 不可用时这套测试失败，不跳过。
 
 `ImageControllerUploadTest` 的 7 项回归验证 JPEG／PNG／GIF 正常上传、按实际内容而非客户端 MIME 判断类型，以及空文件、字节／像素超限、伪装内容和无像素数据的截断 PNG 拒绝入库／落盘。像素限制先于首帧解码；这不是完整动画验证或 EXIF 元数据清除。
 
@@ -58,4 +60,4 @@ mvn verify
 
 `PackagedApplicationIT` 在打包后通过 Maven Failsafe 执行，真正用 `java -jar` 启动刚生成的 Boot JAR，而不是测试或 IDEA classpath。子进程只使用生成的测试配置和隔离 MySQL，不继承本机项目凭据；随机端口仅监听回环地址。三个场景检查默认生产模式、迁移／无演示数据／HTTP／拒绝 mock 登录、缺失 JWT 密钥拒绝启动，以及混合 profile 先于数据库变更被拒绝。测试结束只停止自己启动的子进程与临时容器。使用 `mvn verify` 包含打包及验证阶段，不单独运行 `integration-test`。[Maven Failsafe 生命周期说明](https://maven.apache.org/surefire/maven-failsafe-plugin/usage.html)
 
-AI 识图的配置同样放在后端进程环境变量或 IDEA 的私有运行配置中：`AI_ENABLED=true`、`ZHIPU_API_KEY` 为新密钥，`ZHIPU_MODEL` 为模型标识（不填时沿用 `glm-4.6v-flash`），`AI_DAILY_LIMIT` 为每天限额（有效范围 1–5，0 或负数会被提升为 1，大于 5 按 5 执行）。不要把这些值写入小程序源码。Spring Boot 不会自动读取项目根目录的 `.env.local`；使用该文件时需由启动工具显式加载，或将所需值填到 IDEA 环境变量中。改完需重启后端，真实识图仍由用户本人点击并确认后触发。
+AI 识图的配置放在后端进程环境变量或 IDEA 的私有运行配置中：`AI_ENABLED=true`、`DASHSCOPE_API_KEY` 为阿里云百炼 Key，`QWEN_MODEL` 为模型标识（默认 `qwen3.7-flash`，可填快照 `qwen3.7-flash-2026-07-15`），`QWEN_BASE_URL` 默认 `https://dashscope.aliyuncs.com/compatible-mode/v1` 且仅允许 DashScope 官方 HTTPS 兼容地址，`AI_DAILY_LIMIT` 为每天限额（有效范围 1–5，0 或负数会被提升为 1，大于 5 按 5 执行）。旧 `ZHIPU_API_KEY`／`ZHIPU_MODEL` 不再使用。不要把这些值写入小程序源码。Spring Boot 不会自动读取项目根目录的 `.env.local`；使用该文件时需由启动工具显式加载，或将所需值填到 IDEA 环境变量中。改完需重启后端，真实识图仍由用户本人点击并确认后触发。

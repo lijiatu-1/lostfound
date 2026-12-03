@@ -4,7 +4,8 @@
 
 ## 目前的使用边界
 
-- 2026-12-02 最新（业务可靠性修复）：重新开放会把该物品所有 accepted 申请改为 closed 并通知申请人，批准时防御性关闭其它 accepted 申请；私信已读游标只推进到回执 ID 之前最后一条对方消息，自己最新消息或越界 ID 不会跳过未读；`POST /messages/read-all` 必须带 `{maxId}`，只标记 `id <= maxId` 的通知；通知分页按 `created_at DESC, id DESC` 稳定排序；评论公开路径改为精确匹配、未知路径 404、旧 category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 申请逐条关闭并通知。本期规则：同一用户对同一物品同类型只能有一条申请，被拒或重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。全量后端 227 项（Surefire 221、Failsafe 6）、JavaScript 188 项通过，JAR SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`。未验证：真实设备、真实微信/智谱、生产 HTTPS 与部署。
+- 2026-12-03 最新（识图提供方）：AI 识图从智谱 GLM 切换为通义千问 Qwen3.7-Flash（阿里云百炼 OpenAI 兼容接口）。`DASHSCOPE_API_KEY` 为 Key，`QWEN_MODEL` 默认 `qwen3.7-flash`（可填快照 `qwen3.7-flash-2026-07-15`），`QWEN_BASE_URL` 默认 `https://dashscope.aliyuncs.com/compatible-mode/v1`，仅允许 `dashscope.aliyuncs.com`／`dashscope-intl.aliyuncs.com` 的 HTTPS `compatible-mode/v1`。旧 `ZHIPU_API_KEY`／`ZHIPU_MODEL` 不再使用，应撤销或轮换。未配置 Key 时 AI 返回 503；只发送本人受控物品图 data URL + 固定提示词，连接 5 秒／读取 30 秒，每日限额 1–5 次且失败仍计次等行为不变。全量后端 244 项（Surefire 238、Failsafe 6）、JavaScript 188 项通过；JAR 34,289,538 字节，SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`。真实百炼 Key 调用未执行（Key 尚未填入），真实识图与真机仍待验收。
+- 2026-12-02 当时（业务可靠性修复）：重新开放会把该物品所有 accepted 申请改为 closed 并通知申请人，批准时防御性关闭其它 accepted 申请；私信已读游标只推进到回执 ID 之前最后一条对方消息，自己最新消息或越界 ID 不会跳过未读；`POST /messages/read-all` 必须带 `{maxId}`，只标记 `id <= maxId` 的通知；通知分页按 `created_at DESC, id DESC` 稳定排序；评论公开路径改为精确匹配、未知路径 404、旧 category 手机号遮盖、status 缺失详情 404；结案/删除时 pending 申请逐条关闭并通知。本期规则：同一用户对同一物品同类型只能有一条申请，被拒或重新开放后不能再次申请；自然过期不关闭 pending，续期后可继续处理；新评论不发系统通知（种子 `comment_notice` 仅演示）。全量后端 227 项（Surefire 221、Failsafe 6）、JavaScript 188 项通过，JAR SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`。未验证：真实设备、真实微信/智谱、生产 HTTPS 与部署。
 - 2026-12-02 同日早前（演示图片）：dev 启动在种子／续期后，为 7 条初始演示帖各补 1 张受控公开图片（`media_assets` purpose=item、is_public=true，`items.images=[assetId]`）。图片资源在 `backend/src/main/resources/demo-media/`，落盘到 `MEDIA_UPLOAD_DIR/demo/`，按 storage_key 复用，重启不重复插入或复制；已有合法 images 的物品跳过，U盘／篮球／用户新建物品不做图片关联，prod 无该组件。图片由 ImageGen 生成（无人物、真实证件、品牌标识或水印；已裁掉工具标记、重编码并清除元数据），1024×960、61–158 KB，来源与许可见 [demo-media/SOURCES.md](backend/src/main/resources/demo-media/SOURCES.md)。本机 example_db 7 条资产 ID 为 10–16，`/api/items` 返回 images，`/api/assets/{id}/content` 为 200；重启后资产 ID 与文件时间不变。当时全量后端 217 项（Surefire 211、Failsafe 6）、JavaScript 185 项通过，JAR SHA-256 `0c99ace464b087aeae75e57bab7f92cd8d2b65a1ef93463bad20671f9a5eea8a`。真实设备图片渲染、生产图片卷与最终部署仍未验收。
 - 2026-12-02 同日更早（dev 演示刷新 P1 修正）：dev 启动时若发现页没有任何“active 且未过期”的物品，只续期 7 条初始演示帖：按发布者 openid + 类型 + 标题 + 描述 + 地点完整文本匹配，仅当恰好命中 1 行且原状态为 active/expired 时，更新为 active、`expire_at=now+7d`、`created_at` 平移到近期。已删除／已解决／处理中的种子、用户新建物品（同名但文本不同）及完整文本重复行均跳过；已有任何有效物品时整体跳过，重复启动幂等；prod 无此逻辑。隔离 MySQL 真实 HTTP 冒烟 41 步通过（登录、列表、发布、申请、批准、双方私信／已读、重新开放、结案），新增 3 项边界回归修复前失败、修复后通过。完整回归为后端 213 项（Surefire 207、Failsafe 6）、JavaScript 185 项通过，JAR 已重建；8091 已用新 JAR 恢复并显示 7 条演示帖。生产 HTTPS、真实微信登录、双账号真机与最终部署仍未验收。
 - 2026-10-16 当时验收：当前开发配置真实代码包报告通过（60 文件／231526 字节）；获准饮料瓶原资产单次真实智谱调用返回 HTTP 200，约 5.7 秒，字段有效且含饮料／瓶子描述，分类为生活用品。没有重新上传、自动重试、换模型或发布帖子；单次 API 成功不替代小程序实际确认／回填与真机验收。当时独立源码完整回归为后端 208 项（Surefire 202、Failsafe 6）、JavaScript 185 项通过，本轮未改应用代码。原 IDEA 8091 已恢复，列表／新旧图片与匿名会话权限正常；生产 HTTPS、真实微信登录和双账号真机仍未验收。各阶段完整状态见 [上线验收状态](RELEASE_READINESS.md)，以下时间记录是历史。
@@ -16,7 +17,7 @@
 - 物品接口不接收或返回电话和精确经纬度字段，公开物品／评论文字中的手机号会被遮盖；申请内容与私信属于参与者可见文本，允许手机号，不应视为公开数据。旧数据库列暂保留，等待备份后另行清理。
 - 发布和编辑只能引用本人上传的物品图片资产 ID；校园卡图片存入私有目录，只能由本人或管理员通过授权接口下载。
 - 新上传的物品图和校园卡图均清除 GPS／设备／拍摄时间等附加元数据，历史受控资产也在下载或 AI 发送前执行同样保护；无法安全处理则拒绝读取，不返回原始内容。只重建方向及必要显示控制，不重新压缩像素。ICC 删除可能影响色彩管理显示；不隐藏图片中的可见个人信息，旧文件不自动改写，也不撤回此前下载或缓存，详见 [图片契约](API.md)。
-- AI 入口仅接受本人物品图片资产 ID，旧任意 URL 下载入口已移除。配置 `AI_ENABLED=true` 和轮换后的 `ZHIPU_API_KEY` 后，可在本人主动点击时调用智谱识图；默认每人每天 5 次；`AI_DAILY_LIMIT` 有效范围为 1–5，0 或负数会被提升为 1，大于 5 按 5 执行；未启用时返回 503。
+- AI 入口仅接受本人物品图片资产 ID，旧任意 URL 下载入口已移除。配置 `AI_ENABLED=true` 和 `DASHSCOPE_API_KEY` 后，可在本人主动点击时调用通义千问（阿里云百炼）识图；默认模型 `qwen3.7-flash`，可用 `QWEN_MODEL` 指定快照版本，`QWEN_BASE_URL` 仅允许 DashScope 官方 HTTPS 兼容地址。默认每人每天 5 次；`AI_DAILY_LIMIT` 有效范围为 1–5，0 或负数会被提升为 1，大于 5 按 5 执行；未配置 Key 或未启用时返回 503。旧 `ZHIPU_*` 配置不再使用。
 - 开发演示用户和 mock 登录仅存在于 `dev` profile。生产默认使用 `prod`，缺少配置时拒绝启动。
 
 ## 本地开发
@@ -32,7 +33,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 
 打开微信开发者工具前，先复制 `utils/runtime-config.example.js` 为被 Git 忽略的 `utils/runtime-config.local.js`；这个文件是小程序构建所需的本地配置。开发版默认请求 `http://localhost:8080/api`。构建体验版或正式版前，必须将其中对应的示例地址替换为已备案并在微信后台配置的真实 HTTPS 合法域名。
 
-根目录同时存放后端与本机配置，构建时必须保留 `project.config.json` 的打包排除规则，并在上传前核查代码包文件列表。`.env*`、后端和私有资料不能进入小程序包；`utils/runtime-config.local.js` 只放客户端公开配置，不得放数据库密码、JWT 密钥、微信 AppSecret 或智谱 Key。详见 [部署与凭据处理](DEPLOYMENT.md)。
+根目录同时存放后端与本机配置，构建时必须保留 `project.config.json` 的打包排除规则，并在上传前核查代码包文件列表。`.env*`、后端和私有资料不能进入小程序包；`utils/runtime-config.local.js` 只放客户端公开配置，不得放数据库密码、JWT 密钥、微信 AppSecret、旧智谱 Key 或 `DASHSCOPE_API_KEY`。详见 [部署与凭据处理](DEPLOYMENT.md)。
 
 同一配置中的 `watchOptions.ignore` 独立隔离后端构建、上传目录和工具文件，避免后端写文件使小程序重编译、丢失未提交表单；不能用打包排除代替文件监听隔离。修改监听规则后需正常重开工具验证，所有前端页面与运行配置仍保留监听。
 

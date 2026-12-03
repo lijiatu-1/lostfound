@@ -1,5 +1,7 @@
 # 小程序人工验收清单
 
+2026-12-03 识图提供方切换为通义千问 Qwen3.7-Flash（阿里云百炼）：官方文档确认 OpenAI 兼容基址 `https://dashscope.aliyuncs.com/compatible-mode/v1`（国际站 `dashscope-intl.aliyuncs.com`）、`POST /chat/completions`、`Authorization: Bearer $DASHSCOPE_API_KEY`、模型别名 `qwen3.7-flash`／快照 `qwen3.7-flash-2026-07-15`、`image_url` 支持 `data:image/jpeg;base64,...`、响应为 `choices[0].message.content` 字符串；错误码覆盖 400 `data_inspection`、401 `invalid_api_key`、403 `access_denied`、404 `ModelNotFound`、429 `Throttling.RateQuota`／`limit_requests` 与 `Throttling.AllocationQuota`／`insufficient_quota`、5xx。后端 244 项（Surefire 238、Failsafe 6）、前端 188 项通过，0 失败/错误/跳过；JAR 34,289,538 字节，SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`。`DASHSCOPE_API_KEY` 尚未填入，未调用真实百炼 API；用户需在私有环境填入 Key（不要提交），旧 `ZHIPU_API_KEY` 应撤销/轮换。真实识图回填、内容审核提示和真机仍待人工验收；未配置 Key 时 AI 返回 503。
+
 2026-12-02 哈希文档聚焦复核（测试验收，HEAD=`2a330be`）：**通过**。`sha256sum backend/target/lost-found-1.0.0.jar` 实测 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`，34,286,770 字节，与当前产物一致；README、backend/README、DEPLOYMENT、RELEASE_READINESS、DEVLOG 当前条目及 QA 业务修复段均已引用 6ae3。`c994ae03...` 仅保留为历史说明（`docs/test-report.md` 第八节及本条历史说明），不再作为当前哈希。文档已说明 JAR 含时间戳、同源码重建可能不同、部署前以实际产物为准；全新 dev 库首次启动需等待 `media_assets=7`／发现页 7 帖带图，prod 不运行演示初始化。`git diff --name-only` 仅为 7 个 Markdown；无代码/JAR/配置 diff，无未跟踪非忽略文件；`node --test tests/*.test.mjs` 188 项通过（本轮聚焦复核运行）。
 
 2026-12-02 业务可靠性修复独立复验（测试验收，HEAD=`2a330be`，工作树干净且与 `origin/main` 一致）：前端 `node --test tests/*.test.mjs` **188 项通过**；后端 `mvn --offline --batch-mode verify` **BUILD SUCCESS**，Surefire 221 + Failsafe 6 = **227 项**，0 失败／错误／跳过；`DevDemoDataRefreshIntegrationTest`、`DemoMediaInitializerIntegrationTest`、`DemoMediaAutoStartupIntegrationTest` 均实际执行且 skipped=0。复验时从 `2a330be` 重建的产物实测 34,286,770 字节、SHA-256 `6ae3d19469de39bb47d308d55cf0cf7162cd59d4b5667231f817a05bb80b1b10`；原首次构建的 `c994ae03cf6bc80d066634b9a4aba98b475309bb72ddbeeabb99b1b0bc909f31` 产物未保留，文档已同步为当前产物。JAR 构建包含时间戳，同一源码重建可能产生不同 SHA-256，不能把文档哈希当作逐字节校验依据。当前 JAR 已通过 227 项测试、隔离审计和 8091 实际启动。8091 已用当前重建 JAR 重启，`/api/items` 返回 7 条 active，images 为 10–16，7 个内容接口均 200；`example_db` 只读状态未变（U盘 deleted、篮球 resolved、id=10 仍 expired，id=10 原 `[1]` 图片未被覆盖）。
@@ -56,7 +58,7 @@
 
 2026-09-30 识图确认保护补充：增加弹窗失败／同步抛错的安全提示、待确认防连点、单次回调消费，以及新旧草稿隔离；4 项新增用例先验证旧代码失败，再修复并全量通过，前端共 180 项。没有再次上传或识别照片、保存／发布帖子、重置额度或改原开发数据。computer-use 关闭工具自动弹出的更新提示，没有更新；正常重新编译后“我的”可打开，但“我的发布”点击未打开，控制台仍有基础库超时及页面路由异常，实际确认弹窗未完成验收。不能将新增单元测试当作基础库问题已修复。前端源码已变化，旧官方包报告被检查脚本按文件大小变化拒绝；必须重新导出当前报告，下面此前通过记录仅为历史。
 
-- [ ] 实际模拟器／真机打开 AI 确认弹窗，取消后不发送，连点仅出现一个确认；平台明确失败时保留草稿并显示错误。获得对具体照片／智谱发送的授权后另行检查真实成功回填，不自动重试。
+- [ ] 实际模拟器／真机打开 AI 确认弹窗，取消后不发送，连点仅出现一个确认；平台明确失败时保留草稿并显示错误。获得对具体照片／通义千问（阿里云百炼）发送的授权后另行检查真实成功回填，不自动重试。
 
 2026-09-30 真实识图与运行问题：获准饮料瓶照片通过本机 8091 API 上传正常，单次真实识图约 1.4 秒返回 502／`AI_PROVIDER_BUSY`，未重试或发布帖子；只能确认上游返回 429 或 5xx，不能推断具体原因或认定配置正确。模拟器点击识图入口后切回首页，没有确认弹窗，基础库 3.15.2 报 `appServiceSDKScriptError timeout`；构建停止并正常完全重开工具后仍有此错误，不能只归因于源文件热重载。真实 AI、模拟器授权弹窗和完整表单回填仍未通过。新上传隐私处理的完整后端回归 170 项、前端 176 项均通过，无失败／错误／跳过。
 
@@ -170,5 +172,5 @@
 - [ ] 用轮换后的密钥启用 AI 识图，本人主动点击后仅识别本人物品图；他人图、校园卡图、任意 URL 均被拒绝，识别结果中的连续或分隔学号被遮盖；每日第 6 次返回 429，并发请求也最多成功 5 次；超时有明确提示且仍可手动填写。
 - [ ] 识图上游错误／超时后仍计入发送尝试次数，不能通过反复失败突破每日照片传输上限；权限／参数拒绝和未启用不扣次数。隔离 HTTP／MySQL 的模拟上游测试不代替真实平台验收。
 - [ ] AI 成功／失败提示不会被关闭加载层抹掉，按钮下保留明确结果；网络超时后照片、标题、地点、描述与标签不丢失，未自动重试。再次点击仍须确认，成功后才回填；空／畸形成功响应显示错误而不假报成功。切换编辑对象后旧结果／错误不污染新表单。
-- [ ] 智谱超时、通信失败、繁忙、请求被拒绝和结果格式异常显示不同安全提示；第三方 401／403 不触发微信用户退出登录，第三方 429 不显示“今日次数用完”。这些上游发送尝试仍计次数，真实复测不使用证件照或泄露 Key。
-- [ ] 区分智谱频率、模型繁忙、平台使用限额、账号／模型权限及未知限制；仅明确的 `AI_DAILY_LIMIT_REACHED` 显示每日次数指导，未知代理 429 或提示含“次数／限额／429”的 502 不误判。失败保留照片和文字、只发一次且无自动重试；服务端日志只含固定状态和白名单业务码，不能复制上游原文。此项已有模拟上游／页面代码回归，真实平台提示仍待人工核验。
+- [ ] 通义千问／DashScope 超时、通信失败、5xx、401／403／404、400 内容审核和结果格式异常显示不同安全提示；上游 401／403 不触发微信用户退出登录，上游 429 不显示“今日次数用完”。这些上游发送尝试仍计次数，真实复测不使用证件照或泄露 Key。
+- [ ] 区分 DashScope 请求频率（`limit_requests`／`Throttling.RateQuota`）、平台额度（`insufficient_quota`／`Throttling.AllocationQuota`）、权限类及未知 429；仅明确的 `AI_DAILY_LIMIT_REACHED` 显示每日次数指导，未知 429 或提示含“次数／限额／429”的 502 不误判。失败保留照片和文字、只发一次且无自动重试；服务端日志只含固定状态和白名单业务码，不能复制上游原文。此项已有模拟上游／页面代码回归，真实平台提示仍待人工核验。

@@ -42,9 +42,10 @@ wechat:
   secret: ${WECHAT_SECRET}
   connect-timeout: ${WECHAT_CONNECT_TIMEOUT:3s}
   read-timeout: ${WECHAT_READ_TIMEOUT:5s}
-zhipu:
-  api-key: ${ZHIPU_API_KEY:}
-  model: ${ZHIPU_MODEL:glm-4.6v-flash}
+qwen:
+  api-key: ${DASHSCOPE_API_KEY:}
+  model: ${QWEN_MODEL:qwen3.7-flash}
+  base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
 ai:
   daily-limit: ${AI_DAILY_LIMIT:5}
   enabled: ${AI_ENABLED:false}

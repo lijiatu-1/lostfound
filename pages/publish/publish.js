@@ -332,13 +332,13 @@ Page({
     }
     const fail = () => {
       if (!settle()) return
-      this.setData({ aiError: '无法打开识图确认窗口，未向智谱发送照片。草稿已保留，请稍后再试或手动填写。', aiNotice: '' })
+      this.setData({ aiError: '无法打开识图确认窗口，未向通义千问（阿里云百炼）发送照片。草稿已保留，请稍后再试或手动填写。', aiNotice: '' })
     }
     this.setData({ aiConfirming: true, aiError: '', aiNotice: '' })
     try {
       wx.showModal({
         title: '确认 AI 识图',
-        content: '将把你选择的第一张物品照片发送给智谱 AI 识别，默认每人每天最多 5 次。'
+        content: '将把你选择的第一张物品照片发送给通义千问（阿里云百炼）识别，默认每人每天最多 5 次。'
           + (overwrite ? '识别结果会覆盖已填写的标题和描述。' : '识别后请检查并补充信息。'),
         confirmText: '同意识图',
         success: (modal) => {

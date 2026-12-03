@@ -58,7 +58,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 /** Real inbound HTTP, JWT, uploads and MySQL; only provider transport is simulated. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"ai.enabled=true", "ai.daily-limit=5", "zhipu.model=test-vision-model",
+        properties = {"ai.enabled=true", "ai.daily-limit=5", "qwen.model=qwen3.7-flash",
+                "qwen.base-url=https://dashscope.aliyuncs.com/compatible-mode/v1",
                 "spring.flyway.baseline-on-migrate=false"})
 @ActiveProfiles("prod")
 @AutoConfigureTestRestTemplate
@@ -71,7 +72,7 @@ class AiHttpIntegrationTest {
             .withPassword(UUID.randomUUID().toString());
     private static final String SIGNING_SECRET = UUID.randomUUID() + UUID.randomUUID().toString();
     private static final String PROVIDER_KEY = "test-only-" + UUID.randomUUID();
-    private static final String ENDPOINT = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
+    private static final String ENDPOINT = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
     private static final String MEDIA_ROOT = Path.of(System.getProperty("java.io.tmpdir"),
             "lostfound-ai-http-" + UUID.randomUUID()).toAbsolutePath().toString();
 
@@ -83,7 +84,7 @@ class AiHttpIntegrationTest {
         properties.add("jwt.secret", () -> SIGNING_SECRET);
         properties.add("wechat.appid", () -> "test-only-app-id");
         properties.add("wechat.secret", () -> "test-only-app-secret");
-        properties.add("zhipu.api-key", () -> PROVIDER_KEY);
+        properties.add("qwen.api-key", () -> PROVIDER_KEY);
         properties.add("app.public-api-base-url", () -> "https://api.school.edu/api");
         properties.add("media.upload-dir", () -> MEDIA_ROOT);
     }
@@ -125,7 +126,7 @@ class AiHttpIntegrationTest {
         provider.expect(ExpectedCount.times(5), requestTo(ENDPOINT))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer " + PROVIDER_KEY))
-                .andExpect(jsonPath("$.model").value("test-vision-model"))
+                .andExpect(jsonPath("$.model").value("qwen3.7-flash"))
                 .andExpect(jsonPath("$.messages[0].content[1].image_url.url")
                         .value("data:image/png;base64," + Base64.getEncoder().encodeToString(image)))
                 .andRespond(withSuccess(result(), MediaType.APPLICATION_JSON));
@@ -201,7 +202,7 @@ class AiHttpIntegrationTest {
                 .andRespond(withSuccess("not provider JSON", MediaType.APPLICATION_JSON));
         provider.expect(requestTo(ENDPOINT))
                 .andRespond(withStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)
-                        .body("{\"error\":{\"code\":\"1302\",\"message\":\"private-provider-quota " + PROVIDER_KEY + "\"}}"));
+                        .body("{\"error\":{\"code\":\"limit_requests\",\"message\":\"private-provider-quota " + PROVIDER_KEY + "\"}}"));
         provider.expect(requestTo(ENDPOINT))
                 .andRespond(withException(new java.io.IOException("private-provider-network " + PROVIDER_KEY)));
         String[] codes = {"AI_PROVIDER_REJECTED", "AI_PROVIDER_TIMEOUT", "AI_RESULT_INVALID",
@@ -222,9 +223,11 @@ class AiHttpIntegrationTest {
     void upstreamRestrictionsStayDistinctFromTheUsersDailyLimitOverHttp() {
         User owner = user("authorized");
         long asset = upload(owner, "item");
-        String[][] cases = {{"1302", "AI_PROVIDER_RATE_LIMITED"}, {"1305", "AI_PROVIDER_BUSY"},
-                {"1113", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"}, {"1308", "AI_PROVIDER_QUOTA_EXCEEDED"},
-                {"9999", "AI_PROVIDER_RESTRICTED"}};
+        String[][] cases = {{"limit_requests", "AI_PROVIDER_RATE_LIMITED"},
+                {"insufficient_quota", "AI_PROVIDER_QUOTA_EXCEEDED"},
+                {"Throttling.AllocationQuota", "AI_PROVIDER_QUOTA_EXCEEDED"},
+                {"access_denied", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"},
+                {"unknown_provider_limit", "AI_PROVIDER_RESTRICTED"}};
         for (String[] entry : cases) {
             provider.expect(requestTo(ENDPOINT))
                     .andRespond(withStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)
@@ -239,6 +242,21 @@ class AiHttpIntegrationTest {
         JsonNode localLimit = recognize(owner, Map.of("assetId", asset), 429);
         assertThat(localLimit.path("code").asString()).isEqualTo("AI_DAILY_LIMIT_REACHED");
         assertThat(usage(owner)).isEqualTo(5);
+    }
+
+    @Test
+    void dataInspectionOverRealHttpIsSafeAndChargesOneAttempt() {
+        User owner = user("authorized");
+        long asset = upload(owner, "item");
+        provider.expect(requestTo(ENDPOINT))
+                .andRespond(withStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+                        .body("{\"error\":{\"code\":\"DataInspectionFailed\",\"message\":\"private-body "
+                                + PROVIDER_KEY + "\"}}"));
+        JsonNode failure = recognize(owner, Map.of("assetId", asset), 502);
+        assertThat(failure.path("code").asString()).isEqualTo("AI_RECOGNITION_FAILED");
+        assertThat(failure.path("message").asString()).contains("内容审核");
+        assertThat(failure.toString()).doesNotContain(PROVIDER_KEY, "private-body");
+        assertThat(usage(owner)).isEqualTo(1);
     }
 
     @Test

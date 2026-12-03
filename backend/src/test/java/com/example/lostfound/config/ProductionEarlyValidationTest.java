@@ -59,8 +59,8 @@ class ProductionEarlyValidationTest {
         for (String key : new String[]{null, "", " \t ", "${MISSING_REQUIRED_TEST_VALUE}"}) {
             Map<String, String> configuration = validConfiguration();
             configuration.put("ai.enabled", "true");
-            if (key != null) configuration.put("zhipu.api-key", key);
-            assertRejectedBeforeInitialization(configuration, "ZHIPU_API_KEY");
+            if (key != null) configuration.put("qwen.api-key", key);
+            assertRejectedBeforeInitialization(configuration, "DASHSCOPE_API_KEY");
         }
     }
 
@@ -68,14 +68,28 @@ class ProductionEarlyValidationTest {
     void enabledAiAllowsAConfiguredKeyWithoutRewritingIt() {
         Map<String, String> configuration = validConfiguration();
         configuration.put("ai.enabled", "true");
-        configuration.put("zhipu.api-key", " private-test-provider-key ");
+        configuration.put("qwen.api-key", " private-test-provider-key ");
         AtomicInteger initialized = new AtomicInteger();
         runner(configuration, initialized).run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(initialized).hasValue(1);
-            assertThat(ReflectionTestUtils.getField(context.getBean(ProductionConfigValidator.class), "zhipuApiKey"))
+            assertThat(ReflectionTestUtils.getField(context.getBean(ProductionConfigValidator.class), "qwenApiKey"))
                     .isEqualTo(" private-test-provider-key ");
         });
+    }
+
+    @Test
+    void unsafeQwenBaseUrlFailsBeforeApplicationInitialization() {
+        for (String baseUrl : new String[]{
+                "http://dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://evil.example/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com/api/v1",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1?proxy=1",
+                "https://dashscope.aliyuncs.com:8443/compatible-mode/v1"}) {
+            Map<String, String> configuration = validConfiguration();
+            configuration.put("qwen.base-url", baseUrl);
+            assertRejectedBeforeInitialization(configuration, "qwen.base-url");
+        }
     }
 
     @Test

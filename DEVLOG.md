@@ -1,5 +1,14 @@
 # 开发日志 (DEVLOG)
 
+## 2026-12-03：识图提供方从智谱 GLM 切换为 Qwen3.7-Flash（阿里云百炼）
+
+- 官方文档核实（2026-12-03）：[OpenAI Chat 兼容](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)确认 `POST https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`（国际站 `dashscope-intl.aliyuncs.com`）、`Authorization: Bearer $DASHSCOPE_API_KEY`，响应文本为 `choices[0].message.content` 字符串；文档同时建议新项目使用业务空间专属域名，但旧域名仍可用，本应用按安全口径只放行两个 DashScope 域名。[图像与视频理解](https://help.aliyun.com/zh/model-studio/vision)确认 OpenAI 兼容 `messages[].content` 的 `{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,..."}}` Data URL；[qwen3.7-flash](https://help.aliyun.com/zh/model-studio/qwen3-7-flash)确认别名 `qwen3.7-flash` 与快照 `qwen3.7-flash-2026-07-15`、图像输入/文本输出；[错误码](https://help.aliyun.com/zh/model-studio/error-code)确认 400 `DataInspectionFailed`／`data_inspection_failed`、401 `invalid_api_key`、403 `access_denied`／欠费、404 `ModelNotFound`、429 `Throttling.RateQuota`／`limit_requests` 与 `Throttling.AllocationQuota`／`insufficient_quota`、5xx `InternalError`／`ServiceUnavailable`。
+- 配置：`application.yml` 删除 `zhipu` 块，改为 `qwen.api-key=${DASHSCOPE_API_KEY:}`、`qwen.model=${QWEN_MODEL:qwen3.7-flash}`、`qwen.base-url=${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}`；保留 `AI_ENABLED`、`AI_DAILY_LIMIT`。旧 `ZHIPU_API_KEY`／`ZHIPU_MODEL` 不再使用，需撤销／轮换。
+- 后端：新增 `QwenEndpoint` 统一校验 HTTPS、host 仅 `dashscope.aliyuncs.com`／`dashscope-intl.aliyuncs.com`、路径 `compatible-mode/v1`、443/无端口，并生成 `/chat/completions`；`AiController` 读取 `qwen.*`，连接 5s／读取 30s，请求仍只含固定提示词 + 本人受控物品图 Data URL，模型格式校验保留；错误改为 DashScope 白名单：超时/IO/5xx、401/403/404、400 data_inspection、429 频率/额度/权限/未知，错误日志只记 HTTP 状态与规范化白名单 code 或 `unknown`。`ProductionConfigValidator` 启用 AI 时要求 `DASHSCOPE_API_KEY`，并始终校验 `QWEN_BASE_URL` 白名单；错误只报配置名。
+- 前端：`pages/publish/publish.js` 确认弹窗接收方改为“通义千问（阿里云百炼）”，弹窗失败提示“未向通义千问（阿里云百炼）发送照片”；reasonCode 逻辑不变。测试结束仍在 45 秒客户端上限。
+- 测试：`AiControllerTest` 15 项、`AiHttpIntegrationTest` 9 项、`ProductionConfigValidatorTest` 42 项、`ProductionEarlyValidationTest` 22 项及生产启动测试全部通过；覆盖 endpoint/Bearer/model/Data URL、401/403/404、400 内容审核、429 频率/额度/权限/未知、5xx、超时、非法 base URL、缺 Key 提前拒绝和不泄露正文/Key。全量前端 188 项通过；`mvn --offline --batch-mode verify` BUILD SUCCESS，Surefire 238 + Failsafe 6 = 244 项，0 失败/错误/跳过；JAR 34,289,538 字节，SHA-256 `662e801b06cf7aa5e80b0d3c95d32afa04d14514480394cadeb50b3e3fe7ec70`。
+- 未调用真实百炼 API：`DASHSCOPE_API_KEY` 尚未填入 `.env.local`，未读取或使用旧 Key；真实识图、内容审核提示、小程序回填与真机仍待 Key 就绪后用无隐私演示图验收。未新增依赖/迁移，未改 `.env.local`、runtime-config 或 private config，未提交/推送、未部署。
+
 ## 2026-12-02：业务可靠性审计修复（P1-A / P2-A~F）
 
 - P1-A 重新开放/批准一致性：`ItemController.reopen` 调 `ApplicationService.closeAcceptedByItemId`，把该物品所有 accepted 申请改为 closed、逐条发送含物品标题的“申请已关闭”通知，再关闭旧会话并回到 active；`ApplicationServiceImpl.handle` 批准后防御性关闭其它 accepted 申请（通知）并关闭旧 open 会话，再建本次会话；同一申请人因 `uk_application_once` 仍不能再次申请（400）。新增/扩展 WorkflowIntegrationTest 覆盖 accept→reopen、通知、旧会话 closed、同申请人 400、新申请人 accept 后全库仅 1 条 accepted，以及异常遗留 accepted 的防御性关闭。

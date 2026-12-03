@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
@@ -31,7 +32,8 @@ class AiControllerTest {
     private final AiUsageService usage = mock(AiUsageService.class);
     private final UserService users = mock(UserService.class);
     private AiController controller = new AiController(assets, usage, users,
-            new JsonMapper(), "test-key", "glm-4.6v-flash", true, 1024, 100);
+            new JsonMapper(), "test-key", "qwen3.7-flash",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1", true, 1024, 100);
 
     private MockRestServiceServer prepareOwnedImage() throws Exception {
         when(users.isAuthenticated(7L)).thenReturn(true);
@@ -55,10 +57,10 @@ class AiControllerTest {
         String response = "{\"choices\":[{\"message\":{\"content\":\"{\\\"title\\\":\\\"黑色耳机\\\","
                 + "\\\"description\\\":\\\"联系 138 0000 0000 领取\\\","
                 + "\\\"category\\\":\\\"电子产品\\\"}\"}}]}";
-        server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+        server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                 .andExpect(method(org.springframework.http.HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer test-key"))
-                .andExpect(jsonPath("$.model").value("glm-4.6v-flash"))
+                .andExpect(jsonPath("$.model").value("qwen3.7-flash"))
                 .andExpect(jsonPath("$.messages[0].content[1].image_url.url")
                         .value("data:image/png;base64,cG5n"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
@@ -78,7 +80,7 @@ class AiControllerTest {
         String response = "{\"choices\":[{\"message\":{\"content\":\"{\\\"title\\\":\\\"校园卡\\\","
                 + "\\\"description\\\":\\\"学号 2024-001-001，蓝色卡套\\\","
                 + "\\\"category\\\":\\\"未知分类\\\"}\"}}]}";
-        server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+        server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
 
         var result = controller.recognize(7L, Map.of("assetId", 9));
@@ -105,7 +107,7 @@ class AiControllerTest {
     void providerFailureReturnsSafeErrorWithoutLeakingItsPayload() throws Exception {
         MockRestServiceServer server = prepareOwnedImage();
         when(usage.tryConsume(7L)).thenReturn(true);
-        server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+        server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                 .andRespond(withServerError().body("private provider response"));
 
         var result = controller.recognize(7L, Map.of("assetId", 9));
@@ -122,7 +124,7 @@ class AiControllerTest {
                 HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.UNAUTHORIZED}) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withStatus(status)
                             .header("X-Private-Provider", "private-header")
                             .body("private-image-data test-key private-provider-error"));
@@ -140,34 +142,30 @@ class AiControllerTest {
     }
 
     @Test
-    void provider429KnownCodesHaveFixedSafeReasonsAndWhitelistedDiagnostics(CapturedOutput output) throws Exception {
+    void dashScope429CodesHaveFixedSafeReasonsAndWhitelistedDiagnostics(CapturedOutput output) throws Exception {
         Map<String, String> expected = Map.ofEntries(
-                Map.entry("1113", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1302", "AI_PROVIDER_RATE_LIMITED"), Map.entry("1305", "AI_PROVIDER_BUSY"),
-                Map.entry("1308", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1309", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1310", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1311", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1313", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1314", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1315", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
-                Map.entry("1316", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1317", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1318", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1319", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1320", "AI_PROVIDER_QUOTA_EXCEEDED"),
-                Map.entry("1321", "AI_PROVIDER_QUOTA_EXCEEDED"));
+                Map.entry("limit_requests", "AI_PROVIDER_RATE_LIMITED"),
+                Map.entry("Throttling.RateQuota", "AI_PROVIDER_RATE_LIMITED"),
+                Map.entry("rate_limit_exceeded", "AI_PROVIDER_RATE_LIMITED"),
+                Map.entry("insufficient_quota", "AI_PROVIDER_QUOTA_EXCEEDED"),
+                Map.entry("Throttling.AllocationQuota", "AI_PROVIDER_QUOTA_EXCEEDED"),
+                Map.entry("account_arrears", "AI_PROVIDER_QUOTA_EXCEEDED"),
+                Map.entry("access_denied", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
+                Map.entry("permission_denied", "AI_PROVIDER_ACCOUNT_UNAVAILABLE"),
+                Map.entry("unknown_provider_limit", "AI_PROVIDER_RESTRICTED"));
         for (var entry : expected.entrySet()) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body("{\"error\":{\"code\":\""
                             + entry.getKey() + "\",\"message\":\"private-provider test-key\"}}"));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
             assertThat(((Map<?, ?>) response.getBody()).get("code")).isEqualTo(entry.getValue());
             assertThat(response.getBody().toString()).doesNotContain("private-provider", "test-key");
-            assertThat(output.getAll()).contains("httpStatus=429, providerCode=" + entry.getKey())
+            String logged = "unknown_provider_limit".equals(entry.getKey())
+                    ? "unknown" : entry.getKey().toLowerCase(java.util.Locale.ROOT);
+            assertThat(output.getAll()).contains("httpStatus=429, providerCode=" + logged)
                     .doesNotContain("private-provider", "test-key");
             server.verify();
         }
@@ -182,7 +180,7 @@ class AiControllerTest {
                 "{\"error\":{\"code\":\"1302\",\"message\":\"" + "private-provider".repeat(400) + "\"}}"}) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body(body));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
@@ -195,17 +193,68 @@ class AiControllerTest {
     }
 
     @Test
-    void providerCodeMayBeAStringOrAnExactInteger() throws Exception {
-        for (String code : new String[]{"\"1302\"", "1302"}) {
+    void providerCodesAreNormalizedStringsAndUnknownNumericCodesStayRestricted() throws Exception {
+        for (String body : new String[]{
+                "{\"error\":{\"code\":\"LIMIT_REQUESTS\"}}",
+                "{\"error\":{\"code\":\"Throttling.RateQuota\"}}"}) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
-                    .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
-                            .body("{\"error\":{\"code\":" + code + "}}"));
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
+                    .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body(body));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(((Map<?, ?>) response.getBody()).get("code")).isEqualTo("AI_PROVIDER_RATE_LIMITED");
             server.verify();
         }
+        for (String body : new String[]{"{\"error\":{\"code\":\"1302\"}}",
+                "{\"error\":{\"code\":1302}}"}) {
+            MockRestServiceServer server = prepareOwnedImage();
+            when(usage.tryConsume(7L)).thenReturn(true);
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
+                    .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body(body));
+            var response = controller.recognize(7L, Map.of("assetId", 9));
+            assertThat(((Map<?, ?>) response.getBody()).get("code")).isEqualTo("AI_PROVIDER_RESTRICTED");
+            server.verify();
+        }
+    }
+
+    @Test
+    void dataInspectionAndProviderAuthFailuresHaveFixedSafeMessages() throws Exception {
+        record Case(HttpStatus status, String body, String expectedCode, String messagePart) { }
+        for (Case test : new Case[]{
+                new Case(HttpStatus.BAD_REQUEST,
+                        "{\"error\":{\"code\":\"DataInspectionFailed\",\"message\":\"private-provider\"}}",
+                        "AI_RECOGNITION_FAILED", "内容审核"),
+                new Case(HttpStatus.BAD_REQUEST,
+                        "{\"error\":{\"code\":\"data_inspection_failed\",\"message\":\"private-provider\"}}",
+                        "AI_RECOGNITION_FAILED", "内容审核"),
+                new Case(HttpStatus.BAD_REQUEST,
+                        "{\"error\":{\"code\":\"invalid_parameter_error\",\"message\":\"private-provider\"}}",
+                        "AI_PROVIDER_REJECTED", "API Key"),
+                new Case(HttpStatus.UNAUTHORIZED,
+                        "{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"private-provider\"}}",
+                        "AI_PROVIDER_REJECTED", "API Key"),
+                new Case(HttpStatus.FORBIDDEN,
+                        "{\"error\":{\"code\":\"access_denied\",\"message\":\"private-provider\"}}",
+                        "AI_PROVIDER_REJECTED", "模型权限"),
+                new Case(HttpStatus.NOT_FOUND,
+                        "{\"error\":{\"code\":\"model_not_found\",\"message\":\"private-provider\"}}",
+                        "AI_PROVIDER_REJECTED", "模型权限"),
+                new Case(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "{\"error\":{\"code\":\"internal_error\",\"message\":\"private-provider\"}}",
+                        "AI_PROVIDER_BUSY", "繁忙")}) {
+            MockRestServiceServer server = prepareOwnedImage();
+            when(usage.tryConsume(7L)).thenReturn(true);
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
+                    .andRespond(withStatus(test.status()).body(test.body()));
+            var response = controller.recognize(7L, Map.of("assetId", 9));
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+            Map<?, ?> body = (Map<?, ?>) response.getBody();
+            assertThat(body.get("code")).isEqualTo(test.expectedCode());
+            assertThat(body.get("message").toString()).contains(test.messagePart())
+                    .doesNotContain("private-provider");
+            server.verify();
+        }
+        verify(usage, times(7)).tryConsume(7L);
     }
 
     @Test
@@ -216,7 +265,7 @@ class AiControllerTest {
         for (int i = 0; i < failures.length; i++) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withException(failures[i]));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
@@ -236,7 +285,7 @@ class AiControllerTest {
                 HttpStatus.INTERNAL_SERVER_ERROR, HttpStatus.SERVICE_UNAVAILABLE}) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withStatus(status).body("private-response test-key"));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
@@ -255,7 +304,7 @@ class AiControllerTest {
                 "{\"choices\":[{\"message\":{\"content\":\"{}\"}}]}"}) {
             MockRestServiceServer server = prepareOwnedImage();
             when(usage.tryConsume(7L)).thenReturn(true);
-            server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
+            server.expect(requestTo("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"))
                     .andRespond(withSuccess(value, MediaType.APPLICATION_JSON));
             var response = controller.recognize(7L, Map.of("assetId", 9));
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
@@ -271,11 +320,12 @@ class AiControllerTest {
     @Test
     void configuredModelChangesTheRequestButNeverTheProviderEndpoint() throws Exception {
         controller = new AiController(assets, usage, users, new JsonMapper(),
-                "test-key", "test-vision-model", true, 1024, 100);
+                "test-key", "qwen3.7-flash-2026-07-15",
+                "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", true, 1024, 100);
         MockRestServiceServer server = prepareOwnedImage();
         when(usage.tryConsume(7L)).thenReturn(true);
-        server.expect(requestTo("https://open.bigmodel.cn/api/paas/v4/chat/completions"))
-                .andExpect(jsonPath("$.model").value("test-vision-model"))
+        server.expect(requestTo("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"))
+                .andExpect(jsonPath("$.model").value("qwen3.7-flash-2026-07-15"))
                 .andRespond(withServerError());
 
         assertThat(controller.recognize(7L, Map.of("assetId", 9)).getStatusCode())
@@ -288,7 +338,36 @@ class AiControllerTest {
         for (String invalid : new String[]{"", "https://another-provider.invalid/model", "model\nname",
                 " model ", "x".repeat(81)}) {
             assertThatThrownBy(() -> new AiController(assets, usage, users, new JsonMapper(),
-                    "test-key", invalid, true, 1024, 100)).isInstanceOf(IllegalArgumentException.class);
+                    "test-key", invalid, "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                    true, 1024, 100)).isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(assets, usage, users);
+    }
+
+    @Test
+    void onlyOfficialDashScopeHttpsCompatibleEndpointsAreAccepted() {
+        for (String valid : new String[]{
+                "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1/",
+                "https://dashscope-intl.aliyuncs.com:443/compatible-mode/v1",
+                " https://dashscope.aliyuncs.com/compatible-mode/v1 "}) {
+            assertThatCode(() -> new AiController(assets, usage, users, new JsonMapper(),
+                    "test-key", "qwen3.7-flash", valid, true, 1024, 100))
+                    .doesNotThrowAnyException();
+        }
+        for (String invalid : new String[]{
+                "http://dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://evil.example/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com.evil.example/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com/api/v1",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1?proxy=1",
+                "https://user:pass@dashscope.aliyuncs.com/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com:8443/compatible-mode/v1",
+                "https://dashscope.aliyuncs.com/compatible-mode/v1#fragment",
+                "not-a-url"}) {
+            assertThatThrownBy(() -> new AiController(assets, usage, users, new JsonMapper(),
+                    "test-key", "qwen3.7-flash", invalid, true, 1024, 100))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
         verifyNoInteractions(assets, usage, users);
     }

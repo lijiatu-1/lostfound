@@ -4,6 +4,7 @@ import com.example.lostfound.entity.MediaAsset;
 import com.example.lostfound.service.AiUsageService;
 import com.example.lostfound.service.MediaAssetService;
 import com.example.lostfound.service.UserService;
+import com.example.lostfound.util.QwenEndpoint;
 import com.example.lostfound.util.RequestId;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -35,15 +37,12 @@ import java.util.Set;
 @RequestMapping("/api/ai")
 public class AiController {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AiController.class);
-    private static final String ENDPOINT = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
     private static final java.util.regex.Pattern PHONE_NUMBER =
             java.util.regex.Pattern.compile("(?<![0-9])1[3-9](?:[\\s-]?[0-9]){9}(?![0-9])");
     private static final java.util.regex.Pattern LONG_NUMBER =
             java.util.regex.Pattern.compile("(?<![0-9])(?:[0-9][\\s-]?){5,}[0-9](?![0-9])");
     private static final Set<String> CATEGORIES = Set.of(
             "证件卡片", "电子产品", "服饰配件", "学习用品", "生活用品", "其他物品");
-    private static final Set<String> ACCOUNT_LIMIT_CODES = Set.of("1113", "1309", "1311", "1313", "1314", "1315");
-    private static final Set<String> PLATFORM_QUOTA_CODES = Set.of("1308", "1310", "1316", "1317", "1318", "1319", "1320", "1321");
     private static final String PROMPT = "你是校园失物招领助手。只描述图片中可见的物品，不推断个人身份，"
             + "不要抄录姓名、学号、电话、证件号码或二维码内容。"
             + "只返回 JSON，字段为 title（10字内名称）、description（50字内可见特征）、"
@@ -56,14 +55,16 @@ public class AiController {
     private final RestTemplate restTemplate;
     private final String apiKey;
     private final String model;
+    private final String endpoint;
     private final boolean enabled;
     private final long maxBytes;
     private final long maxPixels;
 
     public AiController(MediaAssetService assets, AiUsageService usage, UserService users,
                         JsonMapper mapper,
-                        @Value("${zhipu.api-key:}") String apiKey,
-                        @Value("${zhipu.model:glm-4.6v-flash}") String model,
+                        @Value("${qwen.api-key:}") String apiKey,
+                        @Value("${qwen.model:qwen3.7-flash}") String model,
+                        @Value("${qwen.base-url:https://dashscope.aliyuncs.com/compatible-mode/v1}") String baseUrl,
                         @Value("${ai.enabled:false}") boolean enabled,
                         @Value("${media.max-upload-bytes:5242880}") long maxBytes,
                         @Value("${media.max-pixels:16000000}") long maxPixels) {
@@ -76,12 +77,13 @@ public class AiController {
             throw new IllegalArgumentException("AI 模型配置无效，请填写模型标识而非 URL");
         }
         this.model = model;
+        this.endpoint = QwenEndpoint.completionsEndpoint(baseUrl);
         this.enabled = enabled;
         this.maxBytes = maxBytes;
         this.maxPixels = maxPixels;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
-        factory.setReadTimeout(20000);
+        factory.setReadTimeout(30000);
         this.restTemplate = new RestTemplate(factory);
     }
 
@@ -131,26 +133,23 @@ public class AiController {
                     "model", model,
                     "messages", List.of(Map.of("role", "user", "content", List.of(text, picture))));
             response = restTemplate.postForEntity(
-                    ENDPOINT, new HttpEntity<>(request, headers), String.class);
+                    endpoint, new HttpEntity<>(request, headers), String.class);
         } catch (ResourceAccessException e) {
             if (e.getMostSpecificCause() instanceof SocketTimeoutException) {
-                return providerFailure("AI_PROVIDER_TIMEOUT", "智谱识图请求超时，请稍后手动重试或手动填写");
+                return providerFailure("AI_PROVIDER_TIMEOUT", "识图请求超时，请稍后手动重试或手动填写");
             }
-            return providerFailure("AI_PROVIDER_UNAVAILABLE", "与智谱识图服务通信失败，请稍后手动重试或手动填写");
+            return providerFailure("AI_PROVIDER_UNAVAILABLE", "与识图服务通信失败，请稍后手动重试或手动填写");
         } catch (RestClientResponseException e) {
-            String providerCode = e.getStatusCode().value() == 429 ? safeProviderLimitCode(e) : "unknown";
-            // Only canonical allowlisted codes may reach diagnostics, never the original
-            // exception, response text/headers, request or image data.
-            log.warn("AI provider request failed: httpStatus={}, providerCode={}", e.getStatusCode().value(), providerCode);
-            if (e.getStatusCode().value() == 429) return providerLimitFailure(providerCode);
-            if (e.getStatusCode().is5xxServerError()) {
-                return providerFailure("AI_PROVIDER_BUSY", "智谱识图服务暂时不可用或繁忙，请稍后手动重试或手动填写");
-            }
-            // Provider 401/403/429 must not expire the user's JWT or masquerade as our daily quota.
-            return providerFailure("AI_PROVIDER_REJECTED", "智谱拒绝了识图请求，请联系管理员检查模型或服务权限，或手动填写");
+            int status = e.getStatusCode().value();
+            String providerCode = safeProviderCode(e);
+            // Only a normalized allowlisted code or "unknown" may reach diagnostics,
+            // never the original exception, response text/headers, request or image.
+            log.warn("AI provider request failed: httpStatus={}, providerCode={}",
+                    status, diagnosticProviderCode(providerCode));
+            return providerResponseFailure(status, providerCode);
         } catch (Exception e) {
             // Do not log or return provider payloads: they may contain image data or credentials.
-            return providerFailure("AI_RECOGNITION_FAILED", "AI 识图失败，请稍后重试或手动填写");
+            return providerFailure("AI_RECOGNITION_FAILED", "识图失败，请稍后重试或手动填写");
         }
 
         try {
@@ -160,33 +159,83 @@ public class AiController {
         }
     }
 
-    private String safeProviderLimitCode(RestClientResponseException error) {
+    private String safeProviderCode(RestClientResponseException error) {
         byte[] body = error.getResponseBodyAsByteArray();
         // Bound diagnostic parsing; this does not impose a transport-response size limit.
         if (body == null || body.length == 0 || body.length > 4096) return "unknown";
         try {
             JsonNode code = mapper.readTree(body).path("error").path("code");
-            String value = code.isString() ? code.asString()
-                    : code.isIntegralNumber() && code.canConvertToInt() ? Integer.toString(code.asInt()) : "";
-            if ("1302".equals(value) || "1305".equals(value)
-                    || ACCOUNT_LIMIT_CODES.contains(value) || PLATFORM_QUOTA_CODES.contains(value)) return value;
+            if (!code.isString()) return "unknown";
+            String normalized = code.asString().strip().toLowerCase(Locale.ROOT);
+            return normalized.matches("[a-z0-9._-]{1,80}") ? normalized : "unknown";
         } catch (Exception ignored) {
             // Malformed or unexpected provider content is not diagnostic output.
+            return "unknown";
         }
-        return "unknown";
     }
 
-    private ResponseEntity<Map<String, Object>> providerLimitFailure(String code) {
-        if ("1302".equals(code)) return providerFailure("AI_PROVIDER_RATE_LIMITED",
-                "智谱账号当前请求频率受限，请稍后手动重试或手动填写。");
-        if ("1305".equals(code)) return providerFailure("AI_PROVIDER_BUSY",
-                "智谱模型当前访问量较大，请稍后手动重试或手动填写。");
-        if (PLATFORM_QUOTA_CODES.contains(code)) return providerFailure("AI_PROVIDER_QUOTA_EXCEEDED",
-                "智谱平台使用限额暂不可用，请管理员核查额度；可继续手动填写。");
-        if (ACCOUNT_LIMIT_CODES.contains(code)) return providerFailure("AI_PROVIDER_ACCOUNT_UNAVAILABLE",
-                "智谱账号状态或模型权限暂不可用，请管理员核查平台设置；可继续手动填写。");
-        return providerFailure("AI_PROVIDER_RESTRICTED",
-                "智谱当前限制了识图请求，请管理员核查平台状态；可继续手动填写。");
+    private String diagnosticProviderCode(String code) {
+        return containsAny(code, "ratequota", "limitrequests", "limit_requests", "ratelimit",
+                "rate_limit", "resourceexhausted", "toomanyrequests", "allocationquota",
+                "insufficient_quota", "insufficientquota", "account_arrears", "accountarrears",
+                "quota", "access_denied", "accessdenied", "permission", "notauthorized",
+                "not_authorized", "forbidden", "throttling", "data_inspection", "datainspection",
+                "invalid_api_key", "invalidapikey", "model_not_found", "modelnotfound",
+                "invalid_parameter", "invalidparameter", "internalerror", "internal_error",
+                "serviceunavailable", "arrearage")
+                ? code : "unknown";
+    }
+
+    private ResponseEntity<Map<String, Object>> providerResponseFailure(int status, String code) {
+        if (status >= 500) {
+            return providerFailure("AI_PROVIDER_BUSY", "识图服务暂时不可用或繁忙，请稍后手动重试或手动填写");
+        }
+        if (status == 429) {
+            // Specific DashScope codes first: AllocationQuota is a quota limit even
+            // though it also contains the generic "throttling" prefix.
+            if (containsAny(code, "ratequota", "limitrequests", "limit_requests",
+                    "ratelimit", "rate_limit", "resourceexhausted", "toomanyrequests")) {
+                return providerFailure("AI_PROVIDER_RATE_LIMITED",
+                        "识图服务当前请求频率受限，请稍后手动重试或手动填写。");
+            }
+            if (containsAny(code, "allocationquota", "insufficient_quota", "insufficientquota",
+                    "account_arrears", "accountarrears")) {
+                return providerFailure("AI_PROVIDER_QUOTA_EXCEEDED",
+                        "识图服务的平台额度或账户配额暂不可用，请管理员核查；可继续手动填写。");
+            }
+            if (containsAny(code, "quota")) {
+                return providerFailure("AI_PROVIDER_QUOTA_EXCEEDED",
+                        "识图服务的平台额度或账户配额暂不可用，请管理员核查；可继续手动填写。");
+            }
+            if (containsAny(code, "access_denied", "accessdenied", "permission",
+                    "notauthorized", "not_authorized", "forbidden")) {
+                return providerFailure("AI_PROVIDER_ACCOUNT_UNAVAILABLE",
+                        "识图服务的账号状态或模型权限暂不可用，请管理员核查平台设置；可继续手动填写。");
+            }
+            if (containsAny(code, "throttling")) {
+                return providerFailure("AI_PROVIDER_RATE_LIMITED",
+                        "识图服务当前请求频率受限，请稍后手动重试或手动填写。");
+            }
+            return providerFailure("AI_PROVIDER_RESTRICTED",
+                    "识图服务当前限制了请求，请管理员核查平台状态；可继续手动填写。");
+        }
+        if (status == 400 && containsAny(code, "data_inspection", "datainspection")) {
+            return providerFailure("AI_RECOGNITION_FAILED",
+                    "图片未通过内容审核，请更换图片或手动填写。");
+        }
+        if (status == 400 || status == 401 || status == 403 || status == 404) {
+            return providerFailure("AI_PROVIDER_REJECTED",
+                    "识图服务拒绝了请求，请管理员检查 API Key、模型权限或参数，或手动填写");
+        }
+        return providerFailure("AI_PROVIDER_REJECTED",
+                "识图服务拒绝了请求，请管理员检查 API Key、模型权限或参数，或手动填写");
+    }
+
+    private boolean containsAny(String value, String... needles) {
+        for (String needle : needles) {
+            if (value.contains(needle)) return true;
+        }
+        return false;
     }
 
     private Map<String, Object> parseResult(String response) throws IOException {

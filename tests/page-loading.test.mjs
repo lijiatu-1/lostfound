@@ -1798,7 +1798,7 @@ test('AI recognition requires consent and sends only the selected item asset ID'
 
   page.aiRecognize()
   assert.equal(calls.length, 0)
-  assert.match(confirmation.content, /智谱 AI/)
+  assert.match(confirmation.content, /通义千问（阿里云百炼）/)
   confirmation.success({ confirm: true })
   assert.equal(calls.length, 1)
   assert.match(calls[0].url, /\/ai\/recognize$/)
@@ -1830,7 +1830,7 @@ test('AI consent dialog failure is visible, does not transmit and leaves the dra
     assert.doesNotThrow(() => page.aiRecognize())
     if (!synchronous) confirmation.fail({ errMsg: 'private platform diagnostic' })
     assert.match(page.data.aiError, /无法打开.*确认/)
-    assert.match(page.data.aiError, /未向智谱发送/)
+    assert.match(page.data.aiError, /未向通义千问（阿里云百炼）发送/)
     assert.doesNotMatch(page.data.aiError, /private/)
     assert.equal(page.data.aiConfirming, false)
     assert.equal(page.data.aiLoading, false)
@@ -2001,10 +2001,10 @@ test('upstream AI busy feedback is preserved and is not labeled as the user dail
   page.aiRecognize()
   calls[0].success({ statusCode: 502, data: {
     success: false, code: 'AI_PROVIDER_BUSY',
-    message: '智谱识图服务暂时不可用或繁忙，请稍后手动重试或手动填写'
+    message: '识图服务暂时不可用或繁忙，请稍后手动重试或手动填写'
   } })
   await settle()
-  assert.match(page.data.aiError, /智谱.*繁忙/)
+  assert.match(page.data.aiError, /识图服务.*繁忙/)
   assert.doesNotMatch(page.data.aiError, /今日.*次数已用完/)
   assert.equal(page.data.aiLoading, false)
   assert.equal(calls.length, 1)
@@ -2012,9 +2012,9 @@ test('upstream AI busy feedback is preserved and is not labeled as the user dail
 
 test('upstream quota words and HTTP 429 text cannot masquerade as the local daily quota', async () => {
   for (const message of [
-    '智谱平台使用限额暂不可用，请管理员核查额度；可继续手动填写。',
-    '智谱当前限制了请求（HTTP 429），请管理员核查平台状态。',
-    '智谱平台本周期次数受限，请管理员核查；可继续手动填写。'
+    '识图服务的平台额度或账户配额暂不可用，请管理员核查；可继续手动填写。',
+    '识图服务当前限制了请求（HTTP 429），请管理员核查平台状态。',
+    '识图服务平台本周期次数受限，请管理员核查；可继续手动填写。'
   ]) {
     const { calls } = setup()
     wx.showModal = options => options.success({ confirm: true })

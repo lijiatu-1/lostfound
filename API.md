@@ -68,26 +68,26 @@ JPEG 只重建必要的 JFIF／Adobe 颜色解释与单一 EXIF 方向标签，�
 
 发信与已读回执独立：发送自己的消息不会推进任一方的已读位置，也不会把尚未显示的对方消息误标为已读。获取消息列表本身不推进已读位置；页面显示完成后调用 `/read`，服务端只把游标推进到该会话中不超过回执 ID 的最后一条对方消息，客户端自己的最新消息或过大的 ID 不能直接把游标推到更远；没有可推进的对方消息时成功 no-op，游标只向前移动。会话列表及个人中心统计均排除本人发出的消息。
 
-`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，第三方失败返回 502；不接受 `imageUrl`。
+`POST /ai/recognize` 仅接受 `{assetId}`，验证本人、已认证用户和物品图用途；启用后默认每人每天最多 5 次，`AI_DAILY_LIMIT` 有效范围为 1–5（0 或负数会被提升为 1，配置大于 5 仍按 5 执行）。未配置 Key 或未启用返回 503，本地超额返回 HTTP 429／`AI_DAILY_LIMIT_REACHED`，上游失败返回 502；不接受 `imageUrl`。识图提供方为通义千问 Qwen3.7-Flash（阿里云百炼），请求只包含固定提示词和本人受控物品图的 `data:<mime>;base64,...`，发送到 `QWEN_BASE_URL` 去尾斜杠后的 `/chat/completions`；`QWEN_BASE_URL` 只允许 `https://dashscope.aliyuncs.com/compatible-mode/v1` 或 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`（可带 443 端口和尾斜杠）。DashScope 官方视觉文档确认 OpenAI 兼容内容数组的 `image_url.url` 支持 `data:image/jpeg;base64,...` Data URL。
 
-第三方失败统一保持 HTTP 502，响应为 `{success:false,code,message}`，`code` 只来自后端固定分类，不包含上游响应或异常内容：
+DashScope 失败统一保持 HTTP 502，响应为 `{success:false,code,message}`，`code` 只来自后端固定分类，不包含上游响应或异常内容：
 
-服务端诊断只输出固定文本、上游整数 HTTP 状态码，以及白名单业务码或 `unknown`。仅对上游 429 的至多 4096 字节错误正文解析 `error.code`，只接受精确字符串或整数形式的已知码；未知、畸形、超长或夹带文本均降为 `unknown`，绝不输出原正文、消息、响应头、照片或异常对象。4096 字节是诊断解析限制，不是传输层响应大小限制。分类依据为[智谱官方错误码](https://docs.bigmodel.cn/cn/api/api-code)。
+服务端诊断只输出固定文本、上游整数 HTTP 状态码，以及规范化白名单业务码或 `unknown`。对至多 4096 字节错误正文只解析字符串 `error.code`；非字符串、畸形、超长或夹带文本均降为 `unknown`，绝不输出原正文、消息、响应头、照片或异常对象。4096 字节是诊断解析限制，不是传输层响应大小限制。分类依据为[DashScope 官方错误码](https://help.aliyun.com/zh/model-studio/error-code)（400 `DataInspectionFailed`／`data_inspection_failed`，401 `invalid_api_key`，403 `access_denied`／欠费，404 `ModelNotFound`，429 `Throttling.RateQuota`／`limit_requests` 与 `Throttling.AllocationQuota`／`insufficient_quota`）。
 
 | code | 含义 |
 | --- | --- |
-| `AI_PROVIDER_TIMEOUT` | 与智谱通信时发生连接／读取超时 |
-| `AI_PROVIDER_UNAVAILABLE` | 与智谱通信时发生其他 I/O 错误 |
-| `AI_PROVIDER_RATE_LIMITED` | 上游 429／1302：智谱账号请求频率受限 |
-| `AI_PROVIDER_BUSY` | 上游 429／1305 或 5xx：模型繁忙／服务暂不可用 |
-| `AI_PROVIDER_QUOTA_EXCEEDED` | 上游 429／1308、1310、1316–1321：平台使用限额受限，不是用户本地每日次数 |
-| `AI_PROVIDER_ACCOUNT_UNAVAILABLE` | 上游 429／1113、1309、1311、1313、1314、1315：账号状态或模型／产品权限不可用 |
-| `AI_PROVIDER_RESTRICTED` | 上游 429 但没有可安全识别的业务码，不能据此断言繁忙、欠费或本地次数用完 |
-| `AI_PROVIDER_REJECTED` | 智谱返回其他错误状态，请管理员核查服务配置／权限 |
+| `AI_PROVIDER_TIMEOUT` | 与 DashScope 通信时连接（5 秒）或读取（30 秒）超时 |
+| `AI_PROVIDER_UNAVAILABLE` | 与 DashScope 通信时发生其他 I/O 错误 |
+| `AI_PROVIDER_RATE_LIMITED` | 上游 429 `limit_requests`／`Throttling.RateQuota`／`rate_limit` 等请求频率限制 |
+| `AI_PROVIDER_BUSY` | DashScope 5xx：服务暂不可用或繁忙 |
+| `AI_PROVIDER_QUOTA_EXCEEDED` | 上游 429 `insufficient_quota`／`account_arrears`／`Throttling.AllocationQuota` 等额度限制，不是用户本地每日次数 |
+| `AI_PROVIDER_ACCOUNT_UNAVAILABLE` | 上游 429 权限类 `access_denied`／permission：账号状态或模型权限不可用 |
+| `AI_PROVIDER_RESTRICTED` | 上游 429 但没有可安全识别的已知业务码，不能据此断言繁忙、欠费或本地次数用完 |
+| `AI_PROVIDER_REJECTED` | 400 非内容审核、401、403 或 404：请管理员检查 API Key、模型权限或请求参数 |
+| `AI_RECOGNITION_FAILED` | 400 `data_inspection`：图片未通过内容审核；或其他识图发送异常 |
 | `AI_RESULT_INVALID` | 已收到响应，但无法解析为有效识图结果 |
-| `AI_RECOGNITION_FAILED` | 其他识图发送异常 |
 
-智谱的 401／403 不变成用户 JWT 过期，智谱的 429 不变成当前用户每日额度用完；只有本项目额度检查返回 HTTP 429。上述错误不输出 Key、照片、上游响应体／头或异常文本，也不自动重新发送。
+DashScope 的 401／403／404 不变成用户 JWT 过期，DashScope 的 429 不变成当前用户每日额度用完；只有本项目额度检查返回 HTTP 429。上述错误不输出 Key、照片、上游响应体／头或异常文本，也不自动重新发送。
 
 小程序请求层保留数值 HTTP `error.code`；仅对识图接口按状态白名单传递 `reasonCode`。只有 HTTP 429 且 `reasonCode=AI_DAILY_LIMIT_REACHED` 才显示每日次数指导，不再根据提示中的“429／次数／限额”等文字猜测；未知代理 429 保留安全错误提示。所有上述上游分类仍是 HTTP 502，不退出微信用户会话。
 
@@ -95,7 +95,7 @@ JPEG 只重建必要的 JFIF／Adobe 颜色解释与单一 EXIF 方向标签，�
 
 聊天刷新使用现有 `beforeId` 游标补齐已展示尾部与最新页之间的消息，不能把最新 50 条直接拼接成不连续历史。补齐完成后才提交消息快照和已读位置；中途失败保留原快照并允许重试。阅读旧消息时不自动推进已读，离开页面后丢弃晚到结果。
 
-识图模型由后端 `ZHIPU_MODEL` 配置；请求体不接受模型或接收方地址。配置只改变固定智谱接口中的模型标识，不放宽本人图片、认证、限额或传输授权要求。
+识图模型由后端 `QWEN_MODEL` 配置，默认 `qwen3.7-flash`，可填官方快照 `qwen3.7-flash-2026-07-15`；`QWEN_BASE_URL` 只允许上述 DashScope 官方兼容接口，请求体不接受模型或接收方地址。配置只改变固定上游接口中的模型标识，不放宽本人图片、认证、限额或传输授权要求。
 
 小程序识图请求的客户端等待上限为 45 秒，网络超时与普通连接失败分别显示安全提示；超时不保证后端已取消发送，也不返还发送尝试次数。客户端不自动重试，保留照片和草稿，手动重试需再次确认。确认窗口只允许一个待处理实例，每个确认回调至多触发一次请求；平台明确返回弹窗失败或同步抛错时，不发送照片，显示安全错误并保留草稿。旧表单的迟到确认／失败不会作用于新表单。只有 `success=true` 且标题、描述、分类有效时回填，错误／成功信息持续显示在识图按钮下方。
 
