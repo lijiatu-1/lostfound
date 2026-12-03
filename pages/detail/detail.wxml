@@ -21,7 +21,7 @@
       <view class="detail-content">
         <view class="detail-header">
           <text class="tag {{item.type === 'lost' ? 'tag-lost' : 'tag-found'}}">{{item.type === 'lost' ? '寻物' : '招领'}}</text>
-          <text wx:if="{{isOwner && item.status === 'active' && !isTimeExpired}}" class="edit-btn" bindtap="goEdit">编辑</text>
+          <view wx:if="{{isOwner && item.status === 'active' && !isTimeExpired}}" class="edit-hit" bindtap="goEdit"><text class="edit-btn">编辑</text></view>
           <text class="detail-time">{{item.timeAgo}}</text>
         </view>
         <text class="detail-title">{{item.title}}</text>
